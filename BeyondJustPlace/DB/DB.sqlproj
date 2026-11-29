@@ -63,6 +63,7 @@
   </ItemGroup>
   <ItemGroup>
     <Build Include="Table\Users.sql" />
+    <Build Include="Table\StaffProvisioning.sql" />
     <Build Include="Table\CustomerAccounts.sql" />
     <Build Include="Table\Guests.sql" />
     <Build Include="Table\Refunds.sql" />

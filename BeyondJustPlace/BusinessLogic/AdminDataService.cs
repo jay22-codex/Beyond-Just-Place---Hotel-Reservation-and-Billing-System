@@ -174,7 +174,7 @@ VALUES(@username, @password, @role)", connection))
             ValidateUser(username, newPassword, role, false);
             string sql = string.IsNullOrWhiteSpace(newPassword)
                 ? "UPDATE dbo.Users SET Username=@username, Role=@role WHERE UserId=@id"
-                : "UPDATE dbo.Users SET Username=@username, Password=@password, Role=@role WHERE UserId=@id";
+                : "UPDATE dbo.Users SET Username=@username, Password=@password, Role=@role, MustChangePassword=0, FailedLoginAttempts=0, LockoutUntil=NULL WHERE UserId=@id";
 
             using (SqlConnection connection = new SqlConnection(connectionString))
             using (SqlCommand command = new SqlCommand(sql, connection))

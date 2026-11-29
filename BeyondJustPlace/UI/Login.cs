@@ -1,8 +1,7 @@
-﻿
+
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Security.Principal;
 using System.Windows.Forms;
 using BusinessLogic.Repository;
 
@@ -116,28 +115,6 @@ namespace UI
                     .Trim();
 
                 Form dashboard;
-
-                if (string.IsNullOrEmpty(role) && new BusinessLogic.AccountSecurityService().NeedsInitialSetup())
-                {
-                    WindowsPrincipal principal = new WindowsPrincipal(WindowsIdentity.GetCurrent());
-                    if (!principal.IsInRole(WindowsBuiltInRole.Administrator))
-                    {
-                        MessageBox.Show("Staff accounts require authorized first-time setup. " +
-                            "Ask the hotel administrator to run the application with Windows administrator privileges.",
-                            "Staff login not configured",MessageBoxButtons.OK,MessageBoxIcon.Warning);
-                        return;
-                    }
-                    DialogResult configured = MessageBox.Show(
-                        "Staff accounts have not been activated on this new installation. " +
-                        "An authorized manager must configure secure credentials once. Open staff setup now?",
-                        "First-time staff account activation", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                    if (configured == DialogResult.Yes)
-                    {
-                        using (InitialSecuritySetupForm setup = new InitialSecuritySetupForm())
-                            setup.ShowDialog(this);
-                    }
-                    return;
-                }
 
                 if (role.Equals("Admin",
                     StringComparison.OrdinalIgnoreCase))
