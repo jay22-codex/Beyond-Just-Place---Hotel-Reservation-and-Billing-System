@@ -39,7 +39,7 @@ namespace UI
                     Font=new Font("Arial",12,FontStyle.Bold),Height=52,Dock=DockStyle.Top,TextAlign=ContentAlignment.MiddleCenter};
                 PictureBox image=new PictureBox{Location=new Point(80,115),Size=new Size(315,315),BorderStyle=BorderStyle.FixedSingle,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.White};
                 using(Image source=Image.FromFile(file))image.Image=new Bitmap(source);
-                Label note=new Label{Text="Check the recipient and amount in GCash before continuing.\nClick OK after the guest has sent payment.",
+                Label note=new Label{Text="Enter the exact amount displayed above in GCash and check the recipient.\nClick OK only after the guest has sent payment.",
                     Location=new Point(25,440),Size=new Size(420,45),TextAlign=ContentAlignment.MiddleCenter};
                 Button ok=new Button{Text="OK - Payment Sent",DialogResult=DialogResult.OK,Location=new Point(100,495),Size=new Size(155,38),BackColor=Color.FromArgb(128,128,255)};
                 Button cancel=new Button{Text="Cancel",DialogResult=DialogResult.Cancel,Location=new Point(270,495),Size=new Size(105,38)};

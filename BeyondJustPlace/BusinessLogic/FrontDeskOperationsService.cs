@@ -34,6 +34,7 @@ namespace BusinessLogic
                   INNER JOIN dbo.Guests g ON g.GuestId = r.GuestId
                   INNER JOIN dbo.Rooms rm ON rm.RoomId = r.RoomId
                   WHERE g.GuestName LIKE @guestName
+                    AND g.IsActive = 1
                     AND r.ReservationStatus IN ('Pending','Confirmed')
                   ORDER BY r.CheckInDate, r.ReservationId", connection))
             {
@@ -52,11 +53,18 @@ namespace BusinessLogic
             using (SqlConnection connection = new SqlConnection(connectionString))
             using (SqlCommand command = new SqlCommand(
                 @"UPDATE dbo.Reservations
-                  SET ReservationStatus = 'Checked In',IdentityChecked=1,KeysIssued=1
+                  SET ReservationStatus = 'Checked In',KeysIssued=1
                   WHERE ReservationId = @reservationId
                     AND ReservationStatus='Confirmed'
+                    AND IdentityChecked=1
+                    AND (CheckInDate < CONVERT(date,SYSDATETIME())
+                      OR (CheckInDate=CONVERT(date,SYSDATETIME())
+                          AND CheckInTime<=CONVERT(time,SYSDATETIME())))
+                    AND (CheckOutDate > CONVERT(date,SYSDATETIME())
+                      OR (CheckOutDate=CONVERT(date,SYSDATETIME())
+                          AND CheckOutTime>CONVERT(time,SYSDATETIME())))
                     AND EXISTS(SELECT 1 FROM dbo.Guests g
-                               WHERE g.GuestId=dbo.Reservations.GuestId AND g.IdVerified=1 AND g.IsActive=1)", connection))
+                               WHERE g.GuestId=dbo.Reservations.GuestId AND g.IsActive=1)", connection))
             {
                 command.Parameters.Add("@reservationId", SqlDbType.Int).Value = reservationId;
                 connection.Open();
@@ -66,7 +74,7 @@ namespace BusinessLogic
 
         public DataTable GetAvailableRooms(DateTime checkIn, DateTime checkOut, string roomType)
         {
-            if (checkOut.Date <= checkIn.Date)
+            if (checkOut <= checkIn)
                 throw new InvalidOperationException("Check-out must be later than check-in.");
 
             DataTable table = new DataTable();
@@ -85,8 +93,8 @@ namespace BusinessLogic
                         SELECT 1
                         FROM dbo.Reservations r
                         WHERE r.ReservationStatus IN ('Pending','Confirmed','Checked In')
-                          AND r.CheckInDate < @checkOut
-                          AND r.CheckOutDate > @checkIn
+                          AND (r.CheckInDate < CAST(@checkOut AS date) OR (r.CheckInDate = CAST(@checkOut AS date) AND r.CheckInTime < CAST(@checkOut AS time)))
+                          AND (r.CheckOutDate > CAST(@checkIn AS date) OR (r.CheckOutDate = CAST(@checkIn AS date) AND r.CheckOutTime > CAST(@checkIn AS time)))
                           AND
                           (
                               EXISTS
@@ -112,8 +120,8 @@ namespace BusinessLogic
             {
                 command.Parameters.Add("@roomType", SqlDbType.NVarChar, 100).Value =
                     (roomType ?? "").Trim();
-                command.Parameters.Add("@checkIn", SqlDbType.Date).Value = checkIn.Date;
-                command.Parameters.Add("@checkOut", SqlDbType.Date).Value = checkOut.Date;
+                command.Parameters.Add("@checkIn", SqlDbType.DateTime2).Value = checkIn;
+                command.Parameters.Add("@checkOut", SqlDbType.DateTime2).Value = checkOut;
 
                 using (SqlDataAdapter adapter = new SqlDataAdapter(command))
                     adapter.Fill(table);
@@ -124,31 +132,63 @@ namespace BusinessLogic
 
         public BillingInfo GetCheckedInBilling(string keyword)
         {
+            string query = (keyword ?? "").Trim();
+            if (query.Length == 0)
+                throw new InvalidOperationException("Enter a guest name or booking ID.");
+
+            string idText = query;
+            bool explicitId = false;
+            if (idText.StartsWith("#", StringComparison.Ordinal))
+            {
+                explicitId = true;
+                idText = idText.Substring(1).Trim();
+            }
+            if (idText.StartsWith("BJP-R", StringComparison.OrdinalIgnoreCase))
+            {
+                explicitId = true;
+                idText = idText.Substring(5).Trim();
+            }
+            bool digitsOnly = idText.Length > 0 && idText.All(c => c >= '0' && c <= '9');
+            if (explicitId || digitsOnly)
+            {
+                int reservationId;
+                if (!digitsOnly || !int.TryParse(idText, out reservationId) || reservationId <= 0)
+                    throw new InvalidOperationException("Enter a valid booking ID, such as #10003 or BJP-R010003.");
+                return GetCheckedInBillingByReservationId(reservationId);
+            }
+
             using (SqlConnection connection = new SqlConnection(connectionString))
             using (SqlCommand command = new SqlCommand(
-                @"SELECT TOP 2 r.ReservationId
+                @"SELECT TOP 11 r.ReservationId, g.GuestName
                   FROM dbo.Reservations r
                   INNER JOIN dbo.Guests g ON g.GuestId = r.GuestId
                   WHERE g.GuestName LIKE @guestName
+                    AND g.IsActive = 1
                     AND r.ReservationStatus = 'Checked In'
                   ORDER BY r.ReservationId DESC", connection))
             {
-                command.Parameters.Add("@guestName", SqlDbType.NVarChar, 255).Value =
-                    "%" + (keyword ?? "").Trim() + "%";
+                command.Parameters.Add("@guestName", SqlDbType.NVarChar, 260).Value =
+                    "%" + query + "%";
                 connection.Open();
 
                 List<int> ids = new List<int>();
+                List<string> matches = new List<string>();
                 using (SqlDataReader reader = command.ExecuteReader())
                 {
                     while (reader.Read())
-                        ids.Add(Convert.ToInt32(reader["ReservationId"]));
+                    {
+                        int id = Convert.ToInt32(reader["ReservationId"]);
+                        ids.Add(id);
+                        if (matches.Count < 10)
+                            matches.Add("#" + id + " - " + Convert.ToString(reader["GuestName"]));
+                    }
                 }
 
                 if (ids.Count == 0) return null;
                 if (ids.Count > 1)
                     throw new InvalidOperationException(
-                        "More than one checked-in reservation matched. " +
-                        "Search using the full guest name or reservation ID.");
+                        "More than one checked-in reservation matched. Search by the exact booking ID.\n\n" +
+                        string.Join("\n", matches) + (ids.Count > 10 ? "\nMore matches exist." : ""));
 
                 return LoadBilling(connection, ids[0]);
             }
@@ -164,6 +204,18 @@ namespace BusinessLogic
                 connection.Open();
                 return LoadBilling(connection, reservationId);
             }
+        }
+
+        // The scheduled checkout date is a hard business rule, not just a UI restriction.
+        public static void RequireScheduledCheckoutDate(DateTime scheduledDate, DateTime currentDate)
+        {
+            if (scheduledDate.Date == currentDate.Date) return;
+            string when = scheduledDate.Date > currentDate.Date ? "too early" : "past the scheduled date";
+            throw new InvalidOperationException(
+                "Checkout is blocked because today is " + when + ".\n" +
+                "Scheduled checkout: " + scheduledDate.ToString("MMM dd, yyyy h:mm tt") + "\n" +
+                "Today: " + currentDate.ToString("MMM dd, yyyy") + ".\n" +
+                "Contact Admin to formally change the booking dates if an adjustment is needed.");
         }
 
         public void CompleteCheckout(BillingInfo billing, string method)
@@ -183,6 +235,10 @@ namespace BusinessLogic
         {
             if (billing == null)
                 throw new InvalidOperationException("Select a checked-in guest first.");
+
+            if (!billing.CheckOutDate.HasValue)
+                throw new InvalidOperationException("Scheduled checkout date is missing. Reload the booking.");
+            RequireScheduledCheckoutDate(billing.CheckOutDate.Value, DateTime.Today);
 
             if (method != "Cash" && method != "GCash" && method != "Card")
                 throw new InvalidOperationException("Select Cash, GCash, or Card.");
@@ -212,7 +268,7 @@ namespace BusinessLogic
 
                         using (SqlCommand read = new SqlCommand(
                             @"SELECT r.CheckInDate,
-                                     r.CheckOutDate,
+                                     r.CheckOutDate, r.CheckInTime, r.CheckOutTime,
                                      COALESCE(
                                          (SELECT SUM(rr.RoomRateSnapshot)
                                           FROM dbo.ReservationRooms rr
@@ -220,6 +276,7 @@ namespace BusinessLogic
                                          rm.RoomRate) AS TotalNightlyRate,
                                      ISNULL((SELECT SUM(rs.Quantity*rs.UnitPrice)
                                              FROM dbo.ReservationServices rs WHERE rs.ReservationId=r.ReservationId),0) AS ServiceTotal,
+                                     r.ReservationFeeStatus,
                                      CASE WHEN r.ReservationFeeStatus=N'Paid' THEN ISNULL(r.ReservationFeeAmount,0) ELSE 0 END AS DepositPaid
                               FROM dbo.Reservations r WITH (UPDLOCK, HOLDLOCK)
                               INNER JOIN dbo.Rooms rm ON rm.RoomId = r.RoomId
@@ -241,10 +298,16 @@ namespace BusinessLogic
                                     throw new InvalidOperationException(
                                         "This reservation is no longer checked in, or is already paid.");
 
+                                if (Convert.ToString(reader["ReservationFeeStatus"]) == "Awaiting Verification")
+                                    throw new InvalidOperationException("Verify the submitted reservation fee in Billing before checkout to avoid charging it twice.");
+                                if (Convert.ToDecimal(reader["DepositPaid"]) != billing.DepositPaid)
+                                    throw new InvalidOperationException("Reservation fee payment has changed. Reload billing before collecting payment.");
                                 decimal nightlyRate =
                                     Convert.ToDecimal(reader["TotalNightlyRate"]);
                                 DateTime start = Convert.ToDateTime(reader["CheckInDate"]);
-                                DateTime end = Convert.ToDateTime(reader["CheckOutDate"]);
+                                DateTime end = Convert.ToDateTime(reader["CheckOutDate"]).Date.Add((TimeSpan)reader["CheckOutTime"]);
+                                // Recheck the real SQL booking date while holding the row lock.
+                                RequireScheduledCheckoutDate(end, DateTime.Today);
                                 total = Math.Max(0m,nightlyRate * Math.Max(1, (end.Date - start.Date).Days)
                                     + Convert.ToDecimal(reader["ServiceTotal"])
                                     - Convert.ToDecimal(reader["DepositPaid"]));
@@ -331,7 +394,8 @@ namespace BusinessLogic
                             @"UPDATE dbo.Reservations
                               SET ReservationStatus = 'Checked Out'
                               WHERE ReservationId = @id
-                                AND ReservationStatus = 'Checked In'",
+                                AND ReservationStatus = 'Checked In'
+                                AND CheckOutDate = CONVERT(date, SYSDATETIME())",
                             connection, transaction))
                         {
                             update.Parameters.Add("@id", SqlDbType.Int).Value = billing.ReservationId;
@@ -340,6 +404,10 @@ namespace BusinessLogic
                                     "Checkout could not update the reservation.");
                         }
 
+                        AuditTrail.Record(connection,transaction,processedBy,
+                            "Complete checkout and payment","Reservations",billing.ReservationId,
+                            "Method: "+method+"; Amount PHP "+total.ToString("N2")+
+                            "; receipt/payment ID: "+receipt.PaymentId);
                         transaction.Commit();
                         return receipt;
                     }
@@ -362,6 +430,7 @@ namespace BusinessLogic
                          r.RoomId,
                          r.CheckInDate,
                          r.CheckOutDate,
+                         r.CheckInTime, r.CheckOutTime,
                          r.NumberOfGuests,
                          r.Adults,
                          r.Children,
@@ -375,7 +444,7 @@ namespace BusinessLogic
                          g.IdType,
                          g.IdNumber,
                          r.ReservationFeeAmount,
-                         r.ReservationFeeStatus
+                         r.ReservationFeeStatus, r.ReservationFeePaymentMethod, r.ReservationFeeReference
                   FROM dbo.Reservations r
                   INNER JOIN dbo.Guests g ON g.GuestId = r.GuestId
                   WHERE r.ReservationId = @id
@@ -387,8 +456,10 @@ namespace BusinessLogic
                 {
                     if (!reader.Read()) return null;
 
-                    DateTime arrival = Convert.ToDateTime(reader["CheckInDate"]);
-                    DateTime departure = Convert.ToDateTime(reader["CheckOutDate"]);
+                    DateTime arrival = Convert.ToDateTime(reader["CheckInDate"]).Date
+                        .Add((TimeSpan)reader["CheckInTime"]);
+                    DateTime departure = Convert.ToDateTime(reader["CheckOutDate"]).Date
+                        .Add((TimeSpan)reader["CheckOutTime"]);
 
                     billing = new BillingInfo
                     {
@@ -399,6 +470,10 @@ namespace BusinessLogic
                         GuestAddress = Convert.ToString(reader["HomeAddress"]),
                         GuestIdType = Convert.ToString(reader["IdType"]),
                         GuestIdNumber = Convert.ToString(reader["IdNumber"]),
+                        ReservationFeeAmount = reader["ReservationFeeAmount"] == DBNull.Value ? 0m : Convert.ToDecimal(reader["ReservationFeeAmount"]),
+                        ReservationFeeStatus = Convert.ToString(reader["ReservationFeeStatus"]),
+                        ReservationFeeMethod = Convert.ToString(reader["ReservationFeePaymentMethod"]),
+                        ReservationFeeReference = Convert.ToString(reader["ReservationFeeReference"]),
                         DepositPaid = Convert.ToString(reader["ReservationFeeStatus"])=="Paid"
                             ? (reader["ReservationFeeAmount"]==DBNull.Value?0m:Convert.ToDecimal(reader["ReservationFeeAmount"]))
                             : 0m,

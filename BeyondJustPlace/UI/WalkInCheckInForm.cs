@@ -20,9 +20,17 @@ namespace UI
         public WalkInCheckInForm()
         {
             InitializeComponent();
+            // Layout handlers are outside InitializeComponent for Designer compatibility.
+            bottom.Resize += (s, e) =>
+            {
+                btnCheckIn.Left = Math.Max(20, bottom.ClientSize.Width - btnCheckIn.Width - 32);
+                btnClose.Left = Math.Max(20, btnCheckIn.Left - btnClose.Width - 16);
+            };
             UiPolish.Apply(this);
             dtpIn.Value = DateTime.Today;
             dtpOut.Value = DateTime.Today.AddDays(1);
+            dtpInTime.Value = DateTime.Now;
+            dtpOutTime.Value = DateTime.Today.AddHours(12);
             cmbIdType.Items.AddRange(new object[]{"National ID","Passport","Driver's License","Student ID","Other"});
             cmbPayment.Items.AddRange(new object[]{"Cash","GCash","Card"});
             btnCheck.Click += (s,e) => LoadAvailable();
@@ -31,12 +39,17 @@ namespace UI
             dgvRooms.SelectionChanged += (s,e) => UpdateSelectionSummary();
             dtpIn.ValueChanged += (s,e) => ResetRoomSelection();
             dtpOut.ValueChanged += (s,e) => ResetRoomSelection();
+            dtpInTime.ValueChanged += (s,e) => ResetRoomSelection();
+            dtpOutTime.ValueChanged += (s,e) => ResetRoomSelection();
             cmbRoomType.SelectedIndexChanged += (s,e) => ResetRoomSelection();
             numAdults.ValueChanged += (s,e) => UpdateSelectionSummary();
             numChildren.ValueChanged += (s,e) => UpdateSelectionSummary();
             numRoomCount.ValueChanged += (s,e) => UpdateSelectionSummary();
             Shown += (s,e) => LoadTypes();
         }
+        private DateTime ArrivalAt { get { return dtpIn.Value.Date.Add(dtpInTime.Value.TimeOfDay); } }
+        private DateTime DepartureAt { get { return dtpOut.Value.Date.Add(dtpOutTime.Value.TimeOfDay); } }
+
         private void LoadTypes()
         {
             try
@@ -61,13 +74,13 @@ namespace UI
         private void LoadAvailable()
         {
             if(cmbRoomType.SelectedIndex<0)return;
-            if(dtpIn.Value.Date<DateTime.Today || dtpOut.Value.Date<=dtpIn.Value.Date)
-            {MessageBox.Show("Check-in must be today or later; check-out must be after check-in.","Dates");return;}
+            if(ArrivalAt.Date != DateTime.Today || DepartureAt <= ArrivalAt || DepartureAt <= DateTime.Now)
+            {MessageBox.Show("Walk-in arrival must be today. Check-out date/time must be later than check-in and still in the future.","Dates and times");return;}
             try
             {
                 availability.Clear();
                 dgvRooms.Rows.Clear();
-                availability.AddRange(reservations.GetAvailableRooms(dtpIn.Value.Date,dtpOut.Value.Date,cmbRoomType.Text));
+                availability.AddRange(reservations.GetAvailableRooms(ArrivalAt,DepartureAt,cmbRoomType.Text));
                 foreach(AvailableRoomInfo room in availability)
                 {
                     int i=dgvRooms.Rows.Add(room.RoomNumber,room.RoomCapacity.GetValueOrDefault(),
@@ -96,6 +109,7 @@ namespace UI
             lblSelection.Text="Selected: "+rooms.Count+" / "+numRoomCount.Value+
                 " room(s)  •  Guest capacity: "+capacity+" / "+guests+
                 "  •  Total: PHP "+(nightly*nights).ToString("N2")+
+                "  •  " + ArrivalAt.ToString("MMM dd h:mm tt") + " to " + DepartureAt.ToString("MMM dd h:mm tt") +
                 (rooms.Count>0 && capacity<guests?"\r\nWARNING: Not enough room capacity for all guests.":"");
             lblSelection.ForeColor=rooms.Count>0 && capacity<guests?Color.Firebrick:Color.FromArgb(48,45,83);
         }
@@ -115,7 +129,27 @@ namespace UI
             catch {MessageBox.Show("Enter a valid email address.","Guest email");return;}
             if(cmbIdType.SelectedIndex<0 || txtIdNumber.Text.Trim().Length<3 || !chkPhysicalId.Checked)
             {MessageBox.Show("Compare the physical ID with the entered ID number and tick the verification checkbox.","ID checker");return;}
-            decimal fee=rooms.Sum(r=>r.ReservationFee.GetValueOrDefault());
+            if (ArrivalAt > DateTime.Now.AddMinutes(1))
+            {
+                MessageBox.Show("The selected walk-in check-in time is in the future. " +
+                    "Select a time that has already arrived, or create a reservation instead.",
+                    "Check-in time not yet reached", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (DepartureAt <= DateTime.Now)
+            {
+                MessageBox.Show("The selected checkout date and time must be later than now.",
+                    "Checkout time", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (dtpIn.Value.Date != DateTime.Today)
+            {
+                MessageBox.Show("Walk-in check-in is only for arrivals today. " +
+                    "For a future stay, use Browse Rooms to make a Pending reservation.",
+                    "Walk-In Date",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                return;
+            }
+            decimal fee=ReservationDetailsService.FixedReservationFee;
             string method=null,reference=null;
             if(fee>0m)
             {
@@ -133,23 +167,23 @@ namespace UI
             }
             if(MessageBox.Show("Confirm the walk-in guest's ID was checked and you are ready to hand over the keys?\n"+
                 "Room(s): "+string.Join(", ",rooms.Select(r=>r.RoomNumber).ToArray())+
-                "\nGuests: "+guests+"\nCheck-out: "+dtpOut.Value.ToString("MMM dd, yyyy")+" (12 PM)",
+                "\nGuests: "+guests+"\nCheck-in: "+ArrivalAt.ToString("MMM dd, yyyy h:mm tt")+
+                "\nCheck-out: "+DepartureAt.ToString("MMM dd, yyyy h:mm tt"),
                 "Walk-In Check-In",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
             int bookingId=0;
             try
             {
                 btnCheckIn.Enabled=false;
                 Cursor=Cursors.WaitCursor;
-                Guest guest=reservations.SaveGuest(new Guest
+                bookingId=reservations.CreateReservationWithGuest(new Guest
                 {
                     GuestName=txtName.Text.Trim(),ContactNumber=txtContact.Text.Trim(),Email=txtEmail.Text.Trim(),
                     HomeAddress=txtAddress.Text.Trim(),IdType=cmbIdType.Text,IdNumber=txtIdNumber.Text.Trim()
-                });
-                bookingId=reservations.CreateReservation(guest.GuestId,rooms,dtpIn.Value.Date,
-                    dtpOut.Value.Date,guests,adults,children,count,txtNotes.Text.Trim(),null);
-                enhancements.SaveGuestIdentity(guest.GuestId,txtIdNumber.Text.Trim(),true);
+                },rooms,ArrivalAt,DepartureAt,
+                    guests,adults,children,count,txtNotes.Text.Trim(),null);
                 if(fee>0m)enhancements.ConfirmReservationFee(bookingId,method,reference,true);
                 else enhancements.UpdateReservationStatus(bookingId,"Confirmed");
+                enhancements.VerifyReservationIdentity(bookingId,txtIdNumber.Text.Trim(),CurrentUserSession.Username);
                 if(!checkin.CheckIn(bookingId))
                     throw new InvalidOperationException("The booking was created but could not be checked in automatically.");
                 MessageBox.Show("Walk-in checked in. Keys issued to verified guest.\n"+

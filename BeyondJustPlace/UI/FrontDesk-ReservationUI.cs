@@ -18,8 +18,6 @@ namespace UI
             btnRefresh.Click += (s,e) => RefreshReservations();
             txtSearch.KeyDown += (s,e) => { if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;RefreshReservations();} };
             dgvReservations.SelectionChanged += (s,e) => DisplaySelection();
-            btnVerify.Click += VerifyId;
-            btnVerifyDeposit.Click += VerifyDeposit;
             dgvReservations.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
             dgvReservations.RowHeadersVisible=false;
             dgvReservations.RowTemplate.Height=30;
@@ -27,11 +25,6 @@ namespace UI
             dgvReservations.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(246,245,252);
             btnConfirm.Click += (s,e) => ChangeStatus("Confirmed");
             btnCancelBooking.Click += (s,e) => ChangeStatus("Cancelled");
-            btnBrowse.Click += (s,e) =>
-            {
-                using(GuestRoomAvailabilityForm form=new GuestRoomAvailabilityForm()) form.ShowDialog(this);
-                RefreshReservations();
-            };
             UiPolish.Apply(this);
             Shown += (s,e) => RefreshReservations();
         }
@@ -42,23 +35,32 @@ namespace UI
             {
                 DataTable data=overview.GetReservations(txtSearch.Text);
                 dgvReservations.DataSource=data;
-                string[] visible={"ReservationId","GuestName","RoomNumbers","CheckInDate","CheckOutDate",
-                    "NumberOfGuests","BedCount","ContactNumber","IdVerified","ReservationStatus","DepositStatus"};
+                string[] visible={"ReservationId","GuestName","RoomNumbers","CheckInDisplay","CheckOutDisplay",
+                    "NumberOfGuests","BedCount","ContactNumber","ReservationStatus"};
                 foreach(DataGridViewColumn c in dgvReservations.Columns)
                     c.Visible=Array.IndexOf(visible,c.Name)>=0;
                 Rename("ReservationId","Booking #"); Rename("RoomNumbers","Room(s)");
                 Rename("NumberOfGuests","Guests");Rename("BedCount","Beds"); Rename("GuestName","Guest");
-                Rename("IdVerified","ID Checked"); Rename("DepositStatus","Deposit");
                 Rename("ReservationStatus","Status");
                 Rename("ContactNumber","Contact");
                 CompactColumns();
-                Rename("CheckInDate","Check-in"); Rename("CheckOutDate","Check-out");
+                Rename("CheckInDisplay","Check-in"); Rename("CheckOutDisplay","Check-out");
                 dgvReservations.ClearSelection();
-                foreach(DataGridViewRow row in dgvReservations.Rows)
-                    if(Convert.ToInt32(((DataRowView)row.DataBoundItem).Row["ReservationId"])==selectedId)
-                    {row.Selected=true; dgvReservations.CurrentCell=row.Cells["GuestName"];break;}
-                if(selectedId==0) {selected=null;DisplaySelection();}
-                lblCount.Text=data.Rows.Count+" reservation(s) shown • Guest details are read-only";
+                if (selectedId != 0)
+                {
+                    foreach (DataGridViewRow row in dgvReservations.Rows)
+                    {
+                        DataRowView view = row.DataBoundItem as DataRowView;
+                        if (view != null && Convert.ToInt32(view.Row["ReservationId"]) == selectedId)
+                        {
+                            dgvReservations.CurrentCell = row.Cells["GuestName"];
+                            row.Selected = true;
+                            break;
+                        }
+                    }
+                }
+                DisplaySelection();
+                lblCount.Text=data.Rows.Count+" reservation(s) shown • Select a booking to review and confirm";
             }
             catch(Exception ex){MessageBox.Show(ex.Message,"Reservation records",MessageBoxButtons.OK,MessageBoxIcon.Error);}
         }
@@ -73,8 +75,8 @@ namespace UI
             Weight("GuestName",155,130);
             Weight("RoomNumbers",120,95);
             Weight("ContactNumber",115,100);
-            Weight("CheckInDate",95,90);
-            Weight("CheckOutDate",95,90);
+            Weight("CheckInDisplay",128,120);
+            Weight("CheckOutDisplay",128,120);
             Weight("ReservationStatus",92,85);
         }
         private void Weight(string name,float weight,int minWidth)
@@ -90,146 +92,123 @@ namespace UI
         }
         private void DisplaySelection()
         {
-            selected=null;
-            if(dgvReservations.SelectedRows.Count>0 && dgvReservations.SelectedRows[0].DataBoundItem is DataRowView)
-                selected=((DataRowView)dgvReservations.SelectedRows[0].DataBoundItem).Row;
-            if(selected==null)
+            selected = null;
+            if (dgvReservations.SelectedRows.Count > 0 &&
+                dgvReservations.SelectedRows[0].DataBoundItem is DataRowView)
+                selected = ((DataRowView)dgvReservations.SelectedRows[0].DataBoundItem).Row;
+
+            if (selected == null)
             {
-                txtDetails.Text="Select a reservation above to review guest information, dates, rooms, and status.";
-                txtIdNumber.Text="";
-                lblStatus.Text="No reservation selected";
-                btnVerify.Enabled=btnConfirm.Enabled=btnCancelBooking.Enabled=false;
-                btnVerifyDeposit.Enabled=false;
-                chkChecked.Enabled=false;
+                txtDetails.Text = "Select a reservation above to review the guest, room, stay dates, and requests.";
+                lblStatus.Text = "No reservation selected";
+                btnConfirm.Enabled = false;
+                btnCancelBooking.Enabled = false;
                 return;
             }
-            DataRow r=selected;
-            int id=Convert.ToInt32(r["ReservationId"]);
-            txtDetails.Text="BOOKING BJP-R"+id.ToString("D6")+"  |  "+r["ReservationStatus"]+"\r\n"+
-                "Guest: "+r["GuestName"]+"  •  Contact: "+r["ContactNumber"]+"\r\n"+
-                "Email: "+r["Email"]+"  •  Address: "+r["HomeAddress"]+"\r\n"+
-                "ID Type: "+r["IdType"]+"  •  ID verified: "+(Convert.ToBoolean(r["IdVerified"])?"YES":"NO")+"\r\n"+
-                "Room(s): "+r["RoomNumbers"]+"  •  Count: "+r["RoomCount"]+"\r\n"+
-                "Stay: "+Convert.ToDateTime(r["CheckInDate"]).ToString("MMM dd, yyyy")+" (2 PM) to "+
-                Convert.ToDateTime(r["CheckOutDate"]).ToString("MMM dd, yyyy")+" (12 PM)\r\n"+
-                "Guests: "+r["NumberOfGuests"]+" (Adults "+r["Adults"]+", Children "+r["Children"]+")\r\n"+
-                "Deposit: PHP "+Convert.ToDecimal(r["DepositAmount"]).ToString("N2")+"  •  "+r["DepositStatus"]+"\r\n"+
-                "Requests: "+r["SpecialRequest"];
-            txtIdNumber.Text="";
-            chkChecked.Checked=false;
-            lblStatus.Text="ID is verified by comparing the guest's physical ID with the saved ID number.";
-            bool idChecked=Convert.ToBoolean(r["IdVerified"]);
-            string status=Convert.ToString(r["ReservationStatus"]);
-            bool pending=status=="Pending";
-            bool editable=pending || status=="Confirmed";
-            decimal deposit=Convert.ToDecimal(r["DepositAmount"]);
-            bool feePaid=Convert.ToString(r["DepositStatus"])=="Paid";
-            btnVerify.Enabled=!idChecked && editable;
-            chkChecked.Enabled=btnVerify.Enabled;
-            btnVerifyDeposit.Enabled=pending && deposit>0m && !feePaid;
-            btnConfirm.Enabled=pending && (deposit==0m || feePaid);
-            btnCancelBooking.Enabled=editable;
-            lblStatus.Text=idChecked
-                ? "ID VERIFIED - checked by Front Desk."
-                : "ID PENDING - compare physical ID, enter the ID number, tick the box, then click VERIFY GUEST ID.";
-            if(btnVerifyDeposit.Enabled)
-                lblStatus.Text="DEPOSIT PENDING - click Verify Reservation Fee before confirming booking.";
-        }
-        private void VerifyId(object sender,EventArgs e)
-        {
-            if(!CurrentUserSession.RequireFrontDesk(this))return;
-            if(selected==null)return;
-            string stored=Convert.ToString(selected["IdNumber"]).Trim();
-            string typed=txtIdNumber.Text.Trim();
-            if(stored.Length<3 || !string.Equals(stored,typed,StringComparison.OrdinalIgnoreCase) || !chkChecked.Checked)
-            {MessageBox.Show("Check the actual physical ID. Enter the same ID number saved during booking and tick the confirmation box.",
-                "ID verification",MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
-            if(MessageBox.Show("I confirm I checked the guest's physical ID and its number matches the booking.",
-                "Verify identity",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-            try{hotel.SaveGuestIdentity(Convert.ToInt32(selected["GuestId"]),stored,true);RefreshReservations();
-                MessageBox.Show("Guest ID verified successfully.","ID verified");}
-            catch(Exception ex){MessageBox.Show(ex.Message,"ID verification error");}
-        }
-        private void VerifyDeposit(object sender,EventArgs e)
-        {
-            if(!CurrentUserSession.RequireFrontDesk(this))return;
-            if(selected==null)return;
-            int reservationId=Convert.ToInt32(selected["ReservationId"]);
-            decimal fee=Convert.ToDecimal(selected["DepositAmount"]);
-            if(fee<=0m)
-            {
-                MessageBox.Show("No reservation fee is required.","Reservation Fee");
-                return;
-            }
-            if(Convert.ToString(selected["ReservationStatus"])!="Pending")
-            {
-                MessageBox.Show("Only pending bookings can have a fee verified here.","Reservation Fee");
-                return;
-            }
-            string method=ChooseDepositMethod(Convert.ToString(selected["ReservationFeePaymentMethod"]));
-            if(string.IsNullOrWhiteSpace(method))return;
-            string reference=null;
-            if(method=="GCash")
-            {
-                reference=PaymentUiDialogs.RequestGcCashReference(this,fee,"Reservation Fee");
-                if(reference==null)return;
-            }
+
+            txtDetails.Text = FormatBookingDetails(selected);
+            string status = Convert.ToString(selected["ReservationStatus"]);
+            bool pending = string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase);
+            bool editable = pending || string.Equals(status, "Confirmed", StringComparison.OrdinalIgnoreCase);
+
+            // Payment is handled separately from reservation approval. Never use this
+            // page to mark money as received, refund a fee, or change deposit status.
+            // Protect bookings with recorded payments or references from casual cancellation.
+            string depositStatus = Convert.ToString(selected["DepositStatus"]);
+            bool paymentNeedsSeparateHandling =
+                string.Equals(depositStatus, "Paid", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(depositStatus, "Awaiting Verification", StringComparison.OrdinalIgnoreCase);
+
+            btnConfirm.Enabled = pending;
+            btnCancelBooking.Enabled = editable && !paymentNeedsSeparateHandling;
+
+            if (pending)
+                lblStatus.Text = "Review the guest's booking details, then confirm or reject the request.";
+            else if (status == "Confirmed")
+                lblStatus.Text = "Reservation confirmed. The guest can proceed to check-in on the scheduled date.";
             else
-            {
-                if(MessageBox.Show("Did you personally confirm PHP "+fee.ToString("N2")+
-                    " received through "+method+"?", "Confirm Reservation Fee",
-                    MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-            }
-            try
-            {
-                hotel.ConfirmReservationFee(reservationId,method,reference,true);
-                RefreshReservations();
-                MessageBox.Show("Reservation fee recorded as paid. Booking is now Confirmed.",
-                    "Payment Verified",MessageBoxButtons.OK,MessageBoxIcon.Information);
-            }
-            catch(Exception ex)
-            {
-                MessageBox.Show(ex.Message,"Fee verification error",
-                    MessageBoxButtons.OK,MessageBoxIcon.Error);
-            }
+                lblStatus.Text = "Reservation status: " + status + ".";
+
+            if (editable && paymentNeedsSeparateHandling)
+                lblStatus.Text += " Cancellation requires separate staff review.";
         }
 
-        private string ChooseDepositMethod(string suggested)
+        private static string FormatBookingDetails(DataRow r)
         {
-            using(Form dialog=new Form())
-            {
-                dialog.Text="Front Desk - Reservation Fee Payment Method";
-                dialog.ClientSize=new Size(400,170);
-                dialog.StartPosition=FormStartPosition.CenterParent;
-                dialog.FormBorderStyle=FormBorderStyle.FixedDialog;
-                dialog.MaximizeBox=false;dialog.MinimizeBox=false;
-                dialog.BackColor=Color.FromArgb(240,238,249);
-                Label label=new Label{Text="Select how the guest actually paid:",
-                    Location=new Point(18,16),Size=new Size(360,26)};
-                ComboBox cmb=new ComboBox{Location=new Point(18,48),Width=355,
-                    DropDownStyle=ComboBoxStyle.DropDownList};
-                cmb.Items.AddRange(new object[]{"Cash","GCash","Card"});
-                cmb.SelectedItem=cmb.Items.Contains(suggested)?suggested:"Cash";
-                Button ok=new Button{Text="Continue",Location=new Point(167,103),
-                    Size=new Size(98,34),DialogResult=DialogResult.OK,
-                    BackColor=Color.FromArgb(128,128,255)};
-                Button cancel=new Button{Text="Cancel",Location=new Point(278,103),
-                    Size=new Size(98,34),DialogResult=DialogResult.Cancel};
-                dialog.Controls.AddRange(new Control[]{label,cmb,ok,cancel});
-                dialog.AcceptButton=ok;dialog.CancelButton=cancel;
-                return dialog.ShowDialog(this)==DialogResult.OK?cmb.Text:null;
-            }
+            int id = Convert.ToInt32(r["ReservationId"]);
+            return "BOOKING BJP-R" + id.ToString("D6") + "  |  " + r["ReservationStatus"] + "\r\n" +
+                "Guest: " + r["GuestName"] + "  •  Contact: " + r["ContactNumber"] + "\r\n" +
+                "Email: " + r["Email"] + "  •  Address: " + r["HomeAddress"] + "\r\n" +
+                "Room(s): " + r["RoomNumbers"] + "  •  Count: " + r["RoomCount"] + "\r\n" +
+                "Stay: " + Convert.ToDateTime(r["CheckInDate"]).Date.Add((TimeSpan)r["CheckInTime"]).ToString("MMM dd, yyyy h:mm tt") + " to " +
+                Convert.ToDateTime(r["CheckOutDate"]).Date.Add((TimeSpan)r["CheckOutTime"]).ToString("MMM dd, yyyy h:mm tt") + "\r\n" +
+                "Guests: " + r["NumberOfGuests"] + " (Adults " + r["Adults"] +
+                ", Children " + r["Children"] + ")\r\n" +
+                "Special requests: " + (string.IsNullOrWhiteSpace(Convert.ToString(r["SpecialRequest"]))
+                    ? "None" : Convert.ToString(r["SpecialRequest"]));
         }
 
         private void ChangeStatus(string status)
         {
-            if(!CurrentUserSession.RequireFrontDesk(this))return;
-            if(selected==null)return;
-            int id=Convert.ToInt32(selected["ReservationId"]);
-            if(MessageBox.Show("Change Booking #"+id+" to "+status+"?", "Confirm status",
-                MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-            try{hotel.UpdateReservationStatus(id,status);RefreshReservations();}
-            catch(Exception ex){MessageBox.Show(ex.Message,"Status change failed",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+            if (!CurrentUserSession.RequireFrontDesk(this)) return;
+            if (selected == null) return;
+
+            int id = Convert.ToInt32(selected["ReservationId"]);
+            try
+            {
+                // Re-load before the final review dialog, so staff do not confirm
+                // details or a status that changed since the screen was opened.
+                DataTable latest = overview.GetReservations(id.ToString());
+                DataRow booking = null;
+                foreach (DataRow row in latest.Rows)
+                {
+                    if (Convert.ToInt32(row["ReservationId"]) == id)
+                    {
+                        booking = row;
+                        break;
+                    }
+                }
+                if (booking == null)
+                    throw new InvalidOperationException("This reservation is no longer available. Refresh the list.");
+
+                string currentStatus = Convert.ToString(booking["ReservationStatus"]);
+                if (status == "Confirmed" && currentStatus != "Pending")
+                    throw new InvalidOperationException("Only pending reservations can be confirmed. Refresh the list.");
+                if (status == "Cancelled" && currentStatus != "Pending" && currentStatus != "Confirmed")
+                    throw new InvalidOperationException("This reservation cannot be cancelled from this screen.");
+                if (status == "Cancelled")
+                {
+                    string depositStatus = Convert.ToString(booking["DepositStatus"]);
+                    if (depositStatus == "Paid" || depositStatus == "Awaiting Verification")
+                        throw new InvalidOperationException("This booking requires separate staff review before cancellation.");
+                }
+
+                string heading = status == "Confirmed"
+                    ? "Please check the guest and stay details before confirming:"
+                    : "Please review this reservation before rejecting/cancelling it:";
+                string action = status == "Confirmed" ? "CONFIRM THIS RESERVATION?" : "REJECT / CANCEL THIS RESERVATION?";
+                DialogResult answer = MessageBox.Show(this,
+                    heading + "\n\n" + FormatBookingDetails(booking) + "\n\n" + action,
+                    status == "Confirmed" ? "Review & Confirm Reservation" : "Review & Cancel Reservation",
+                    MessageBoxButtons.YesNo,
+                    status == "Confirmed" ? MessageBoxIcon.Question : MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
+                if (answer != DialogResult.Yes) return;
+
+                hotel.UpdateReservationStatus(id, status);
+                RefreshReservations();
+                MessageBox.Show(this,
+                    status == "Confirmed"
+                        ? "Reservation BJP-R" + id.ToString("D6") + " has been confirmed."
+                        : "Reservation BJP-R" + id.ToString("D6") + " has been cancelled.",
+                    "Reservation Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Reservation Review",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                RefreshReservations();
+            }
         }
     }
 }

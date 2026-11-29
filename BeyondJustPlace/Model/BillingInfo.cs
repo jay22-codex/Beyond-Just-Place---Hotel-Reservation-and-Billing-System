@@ -1,4 +1,4 @@
-﻿namespace Model
+namespace Model
 {
     public class BillingInfo
     {
@@ -15,6 +15,10 @@
         public string GuestIdType { get; set; }
         public string GuestIdNumber { get; set; }
         public decimal DepositPaid { get; set; }
+        public decimal ReservationFeeAmount { get; set; }
+        public string ReservationFeeStatus { get; set; }
+        public string ReservationFeeMethod { get; set; }
+        public string ReservationFeeReference { get; set; }
 
         public string RoomNumber { get; set; }
 

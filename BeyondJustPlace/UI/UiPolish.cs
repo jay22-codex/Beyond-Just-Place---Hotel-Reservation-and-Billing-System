@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -36,7 +36,8 @@ namespace UI
                 if (button != null)
                 {
                     button.Cursor = Cursors.Hand;
-                    button.FlatStyle = FlatStyle.Standard;
+                    // Keep the FlatStyle chosen in the Visual Studio Designer.
+                    // Changing it only at runtime makes the form look different.
                 }
                 if (child.HasChildren) Apply(child);
             }

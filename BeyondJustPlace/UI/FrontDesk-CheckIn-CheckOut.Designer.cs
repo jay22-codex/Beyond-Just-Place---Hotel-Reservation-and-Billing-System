@@ -29,6 +29,7 @@ namespace UI
         private Button button1;
         private Button button3;
         private Button btnCheckOut;
+        private Button btnExtendStay;
 
         private TextBox txtCheckInGuest;
         private TextBox textBox1;
@@ -81,6 +82,7 @@ namespace UI
             this.button1 = new System.Windows.Forms.Button();
             this.button3 = new System.Windows.Forms.Button();
             this.btnCheckOut = new System.Windows.Forms.Button();
+            this.btnExtendStay = new System.Windows.Forms.Button();
             this.txtCheckInGuest = new System.Windows.Forms.TextBox();
             this.textBox1 = new System.Windows.Forms.TextBox();
             this.groupBox4 = new System.Windows.Forms.GroupBox();
@@ -131,7 +133,7 @@ namespace UI
             this.label3.Name = "label3";
             this.label3.Size = new System.Drawing.Size(126, 17);
             this.label3.TabIndex = 0;
-            this.label3.Text = "Find Guest Name:";
+            this.label3.Text = "Guest / Booking ID:";
             // 
             // label4
             // 
@@ -443,12 +445,23 @@ namespace UI
             // 
             // Selected guest information automatically follows the highlighted row.
             this.txtSelectedGuestDetails.Name = "txtSelectedGuestDetails";
-            this.txtSelectedGuestDetails.SetBounds(32, 322, 1540, 114);
+            this.txtSelectedGuestDetails.Location = new Point(32, 322);
+            this.txtSelectedGuestDetails.Size = new Size(1540, 114);
             this.txtSelectedGuestDetails.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             this.txtSelectedGuestDetails.ReadOnly = true;
             this.txtSelectedGuestDetails.BackColor = Color.White;
             this.txtSelectedGuestDetails.Font = new Font("Consolas", 10F);
             this.txtSelectedGuestDetails.Text = "Select a guest reservation above to display booking and ID information.";
+
+            // btnExtendStay
+            this.btnExtendStay.Name = "btnExtendStay";
+            this.btnExtendStay.Text = "Extend Checkout Date";
+            this.btnExtendStay.Font = new Font("Arial", 10F, FontStyle.Bold);
+            this.btnExtendStay.BackColor = Color.Gainsboro;
+            this.btnExtendStay.UseVisualStyleBackColor = false;
+            this.btnExtendStay.Location = new Point(1295, 94);
+            this.btnExtendStay.Size = new Size(260, 39);
+            this.btnExtendStay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
 
             // groupBox1
             // 
@@ -464,6 +477,7 @@ namespace UI
             this.groupBox1.Controls.Add(this.lblStayOutput);
             this.groupBox1.Controls.Add(this.groupBox2);
             this.groupBox1.Controls.Add(this.btnCheckOut);
+            this.groupBox1.Controls.Add(this.btnExtendStay);
             this.groupBox1.Font = new System.Drawing.Font("Arial", 11F);
             this.groupBox1.Location = new System.Drawing.Point(18, 604);
             this.groupBox1.Name = "groupBox1";

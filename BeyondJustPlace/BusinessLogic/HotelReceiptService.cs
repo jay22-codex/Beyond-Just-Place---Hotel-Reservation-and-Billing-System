@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Configuration;
 using System.Diagnostics;
 using System.Globalization;
@@ -65,12 +65,22 @@ namespace BusinessLogic
             html.Append("<h2>Charges</h2><table><tr><th>Description</th><th class='right'>Rate</th><th class='right'>Qty</th><th class='right'>Amount</th></tr>");
             html.Append("<tr><td>Room Charges (").Append(billing.RoomCount).Append(" room(s))</td><td class='right'>PHP ").Append(M(billing.RoomRate)).Append(" / night</td><td class='right'>").Append(billing.StayDays).Append(" night(s)</td><td class='right'>PHP ").Append(M(billing.RoomCharges)).Append("</td></tr>");
             html.Append("<tr><td>Other Charges</td><td class='right'>PHP ").Append(M(billing.OtherCharges)).Append("</td><td class='right'>").Append(billing.OtherCharges > 0m ? "1" : "0").Append("</td><td class='right'>PHP ").Append(M(billing.OtherCharges)).Append("</td></tr>");
-            html.Append("<tr><td colspan='3'>Reservation deposit already paid (deducted)</td><td class='right'>- PHP ").Append(M(billing.DepositPaid)).Append("</td></tr>");
-            html.Append("<tr class='total'><td colspan='3'>GRAND TOTAL DUE</td><td class='right'>PHP ").Append(M(billing.TotalBill)).Append("</td></tr></table>");
+            decimal gross = billing.RoomCharges + billing.OtherCharges;
+            html.Append("<tr><td colspan='3'>Total charges before reservation fee</td><td class='right'>PHP ").Append(M(gross)).Append("</td></tr>");
+            html.Append("<tr><td colspan='3'>Reservation fee paid (credited)</td><td class='right'>PHP ").Append(M(billing.DepositPaid)).Append("</td></tr>");
+            html.Append("<tr><td colspan='3'>Remaining balance paid at checkout</td><td class='right'>PHP ").Append(M(payment.PaymentAmount)).Append("</td></tr>");
+            html.Append("<tr class='total'><td colspan='3'>TOTAL PAYMENTS RECEIVED</td><td class='right'>PHP ").Append(M(billing.DepositPaid + payment.PaymentAmount)).Append("</td></tr>");
+            html.Append("<tr><td colspan='3'>Outstanding balance</td><td class='right'>PHP ").Append(M(Math.Max(0m, gross-billing.DepositPaid-payment.PaymentAmount))).Append("</td></tr>");
+            if (billing.DepositPaid + payment.PaymentAmount > gross)
+                html.Append("<tr><td colspan='3'>Excess payment (contact hotel for reconciliation)</td><td class='right'>PHP ").Append(M(billing.DepositPaid + payment.PaymentAmount - gross)).Append("</td></tr>");
+            html.Append("</table>");
 
             html.Append("<h2>Payment</h2><table>");
-            Row(html, "Payment Method", payment.PaymentMethod, "Payment Status", payment.PaymentStatus);
-            Row(html, "Amount Due", "PHP " + M(payment.PaymentAmount), "Amount Received", "PHP " + M(payment.AmountReceived));
+            Row(html, "Reservation fee status", billing.ReservationFeeStatus, "Reservation fee method", billing.DepositPaid > 0m ? billing.ReservationFeeMethod : "Not credited");
+            if (billing.DepositPaid > 0m && !string.IsNullOrWhiteSpace(billing.ReservationFeeReference))
+                Row(html, "Reservation fee reference", billing.ReservationFeeReference, "", "");
+            Row(html, "Checkout payment method", payment.PaymentMethod, "Payment Status", payment.PaymentStatus);
+            Row(html, "Checkout balance paid", "PHP " + M(payment.PaymentAmount), "Amount tendered at checkout", "PHP " + M(payment.AmountReceived));
             Row(html, "Change", "PHP " + M(payment.ChangeAmount), "Processed By", payment.ProcessedBy);
             if (!string.IsNullOrWhiteSpace(payment.ReferenceNumber))
                 Row(html, "GCash Reference", payment.ReferenceNumber, "", "");
@@ -132,7 +142,7 @@ namespace BusinessLogic
 
         private static string DateValue(DateTime? value)
         {
-            return value.HasValue ? value.Value.ToString("MMMM dd, yyyy") : "";
+            return value.HasValue ? value.Value.ToString("MMMM dd, yyyy h:mm tt") : "";
         }
 
         private static string GetSetting(string key, string fallback)

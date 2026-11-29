@@ -22,18 +22,19 @@ namespace UI
         public int Capacity { get { return Rooms.Sum(r => r.RoomCapacity.GetValueOrDefault()); } }
         public decimal NightlyRate { get { return Rooms.Sum(r => r.RoomRate); } }
         public decimal Total { get { return NightlyRate * Nights; } }
-        public decimal DepositEstimate { get { return Rooms.Sum(r => r.ReservationFee.GetValueOrDefault()); } }
+        public decimal DepositEstimate { get { return Rooms != null && Rooms.Count > 0 ? ReservationDetailsService.FixedReservationFee : 0m; } }
     }
 
     internal static class GuestBookingLook
     {
-        public static readonly Color Purple = Color.FromArgb(128, 128, 255);
-        public static readonly Color DarkPurple = Color.FromArgb(78, 65, 142);
-        public static readonly Color LightPurple = Color.FromArgb(235, 233, 253);
-        public static readonly Color Canvas = Color.FromArgb(246, 246, 250);
-        public static readonly Color Border = Color.FromArgb(218, 215, 231);
-        public static readonly Color Ink = Color.FromArgb(39, 37, 55);
-        public static readonly Color Muted = Color.FromArgb(100, 99, 117);
+        public static readonly Color Purple = Color.FromArgb(255, 90, 77);
+        public static readonly Color DarkPurple = Color.FromArgb(255, 90, 77);
+        public static readonly Color LightPurple = Color.FromArgb(255, 245, 242);
+        public static readonly Color Canvas = Color.FromArgb(247, 249, 252);
+        public static readonly Color Border = Color.FromArgb(226, 232, 240);
+        public static readonly Color Ink = Color.FromArgb(27, 42, 64);
+        public static readonly Color Navy = Color.FromArgb(27, 42, 64);
+        public static readonly Color Muted = Color.FromArgb(94, 106, 122);
         private static readonly Dictionary<string, Image> CachedPhotos =
             new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
 
@@ -110,6 +111,12 @@ namespace UI
                 }
             }
             catch { return null; }
+        }
+
+        public static string RoomTitle(string type)
+        {
+            type = (type ?? "").Trim();
+            return type.EndsWith("Room", StringComparison.OrdinalIgnoreCase) ? type : type + " Room";
         }
 
         public static string Money(decimal value)

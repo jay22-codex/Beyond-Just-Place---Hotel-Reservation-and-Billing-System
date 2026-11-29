@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using BusinessLogic;
 
@@ -27,7 +27,9 @@ namespace UI
                 return;
             }
 
-            Application.Run(new Login());
+            // The public room catalogue is the application's main window.
+            // Guests can browse first; staff login is opened from its header.
+            Application.Run(new GuestRoomAvailabilityForm());
         }
     }
 }

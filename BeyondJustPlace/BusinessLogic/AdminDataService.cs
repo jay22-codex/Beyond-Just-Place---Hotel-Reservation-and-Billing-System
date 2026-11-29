@@ -74,6 +74,7 @@ ORDER BY RoomNumber");
         public int AddRoom(string roomNumber, string roomType, decimal rate,
             int capacity, decimal reservationFee, string status)
         {
+            reservationFee = ReservationDetailsService.FixedReservationFee;
             ValidateRoom(roomNumber, roomType, rate, capacity, reservationFee, status);
             using (SqlConnection connection = new SqlConnection(connectionString))
             using (SqlCommand command = new SqlCommand(@"
@@ -104,6 +105,7 @@ VALUES (@number, @type, @rate, @capacity, @fee, @status)", connection))
             decimal rate, int capacity, decimal reservationFee, string status)
         {
             if (roomId <= 0) throw new InvalidOperationException("Select a room first.");
+            reservationFee = ReservationDetailsService.FixedReservationFee;
             ValidateRoom(roomNumber, roomType, rate, capacity, reservationFee, status);
 
             using (SqlConnection connection = new SqlConnection(connectionString))
@@ -225,7 +227,11 @@ SELECT r.ReservationId,
               FOR XML PATH(''), TYPE
           ).value('.', 'nvarchar(max)'), 1, 2, N''), N''), rm.RoomNumber) AS RoomNumber,
        r.RoomCount,
-       r.CheckInDate, r.CheckOutDate, r.ReservationStatus,
+       r.CheckInDate, r.CheckOutDate,
+       r.CheckInTime, r.CheckOutTime,
+       CONVERT(VARCHAR(10),r.CheckInDate,120)+N' '+CONVERT(VARCHAR(5),r.CheckInTime,108) AS CheckInDisplay,
+       CONVERT(VARCHAR(10),r.CheckOutDate,120)+N' '+CONVERT(VARCHAR(5),r.CheckOutTime,108) AS CheckOutDisplay,
+       r.ReservationStatus,
        r.NumberOfGuests, r.Adults, r.Children, r.SpecialRequest,
        r.ReservationFeeAmount,r.ReservationFeePaymentMethod,r.ReservationFeeStatus,r.ReservationFeeReference
 FROM dbo.Reservations r
@@ -314,7 +320,16 @@ ORDER BY p.PaymentId DESC");
             if (string.IsNullOrWhiteSpace(username)) throw new InvalidOperationException("Username is required.");
             if (username.Trim().Length > 50) throw new InvalidOperationException("Username is too long.");
             if (passwordRequired && string.IsNullOrWhiteSpace(password)) throw new InvalidOperationException("Password is required.");
-            if (!string.IsNullOrEmpty(password) && password.Length > 100) throw new InvalidOperationException("Password is too long.");
+            if (!string.IsNullOrEmpty(password))
+            {
+                if (password.Length < 12 || password.Length > 100 ||
+                    !System.Linq.Enumerable.Any(password, char.IsUpper) ||
+                    !System.Linq.Enumerable.Any(password, char.IsLower) ||
+                    !System.Linq.Enumerable.Any(password, char.IsDigit) ||
+                    !System.Linq.Enumerable.Any(password, c => !char.IsLetterOrDigit(c)))
+                    throw new InvalidOperationException(
+                        "New passwords must be 12-100 characters with upper/lowercase, digit and symbol.");
+            }
             NormalizeRole(role);
         }
 

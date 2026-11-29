@@ -44,6 +44,7 @@ namespace UI
 
             selectedBilling = billing;
             AddChargeControls();
+            btnVerifyFee.Click += (s, e) => VerifyReservationFee();
 
             // Wire the runtime events once.
             this.Load -= BillingForm_Load;
@@ -83,10 +84,64 @@ namespace UI
             btnViewServices = new Button{Text="View Add-ons",Location=new System.Drawing.Point(220,308),
                 Size=new System.Drawing.Size(155,34),BackColor=System.Drawing.Color.FromArgb(224,224,224),UseVisualStyleBackColor=false};
             lblDepositCredit=new Label{Text="Reservation deposit credited: PHP 0.00",Location=new System.Drawing.Point(410,310),
-                Size=new System.Drawing.Size(560,30),Font=new System.Drawing.Font("Arial",11F,System.Drawing.FontStyle.Bold)};
+                Size=new System.Drawing.Size(710,34),Font=new System.Drawing.Font("Arial",11F,System.Drawing.FontStyle.Bold)};
             groupBox1.Controls.AddRange(new Control[]{btnAddService,btnViewServices,lblDepositCredit});
             btnAddService.Click+=(s,e)=>AddServiceCharge();
             btnViewServices.Click+=(s,e)=>ViewServiceCharges();
+        }
+
+        private void VerifyReservationFee()
+        {
+            if (!CurrentUserSession.RequireFrontDesk(this) || selectedBilling == null || PaymentCompleted) return;
+            BillingInfo booking = selectedBilling;
+            if (booking.ReservationFeeAmount <= 0m ||
+                (booking.ReservationFeeStatus != "Unpaid" && booking.ReservationFeeStatus != "Awaiting Verification")) return;
+            string method = booking.ReservationFeeMethod;
+            string reference = booking.ReservationFeeReference;
+            string amount = "PHP " + Money(booking.ReservationFeeAmount);
+            if (booking.ReservationFeeStatus == "Awaiting Verification")
+            {
+                if (MessageBox.Show(this, "Booking #" + booking.ReservationId + "\nReservation fee: " + amount +
+                    "\nGCash reference: " + reference + "\n\nVerify the reference, recipient and exact amount in the hotel's GCash account. Mark as paid only if received.",
+                    "Verify Existing GCash Transfer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            }
+            else
+            {
+                using (Form dialog = new Form { Text = "Record Reservation Fee", ClientSize = new System.Drawing.Size(420, 180),
+                    StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
+                    MaximizeBox = false, MinimizeBox = false })
+                {
+                    Label prompt = new Label { Text = "Reservation fee for #" + booking.ReservationId + ": " + amount,
+                        Location = new System.Drawing.Point(20, 18), Size = new System.Drawing.Size(380, 35) };
+                    ComboBox choices = new ComboBox { Location = new System.Drawing.Point(20, 65), Width = 380,
+                        DropDownStyle = ComboBoxStyle.DropDownList };
+                    choices.Items.AddRange(new object[] { "Cash", "GCash", "Card" });
+                    choices.SelectedIndex = 0;
+                    Button ok = new Button { Text = "Continue", DialogResult = DialogResult.OK, Location = new System.Drawing.Point(180, 125), Width = 100 };
+                    Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new System.Drawing.Point(295, 125), Width = 100 };
+                    dialog.Controls.AddRange(new Control[] { prompt, choices, ok, cancel });
+                    dialog.AcceptButton = ok; dialog.CancelButton = cancel;
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    method = choices.Text;
+                }
+                reference = null;
+                if (method == "GCash")
+                {
+                    reference = PaymentUiDialogs.RequestGcCashReference(this, booking.ReservationFeeAmount, "Reservation fee");
+                    if (reference == null) return;
+                }
+                else if (MessageBox.Show(this, "Have you received and verified " + amount + " by " + method + " for this reservation fee?",
+                    "Verify Reservation Fee", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            }
+            try
+            {
+                enhancements.VerifyCheckedInReservationFee(booking.ReservationId, booking.ReservationFeeAmount,
+                    booking.ReservationFeeStatus, method, reference, CurrentUserSession.Username);
+                selectedBilling = Operations.GetCheckedInBillingByReservationId(booking.ReservationId);
+                DisplayBilling();
+                MessageBox.Show(this, "Reservation fee recorded. Checkout balance has been recalculated.", "Reservation Fee");
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Reservation Fee Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
         private void AddServiceCharge()
@@ -140,7 +195,7 @@ namespace UI
             cmbPaymentMethod.SelectedIndex = -1;
 
             if (selectedBilling != null)
-                textBox1.Text = selectedBilling.GuestName;
+                textBox1.Text = "#" + selectedBilling.ReservationId;
 
             DisplayBilling();
         }
@@ -153,6 +208,9 @@ namespace UI
         private void SearchCheckedInGuest()
         {
             string keyword = textBox1.Text.Trim();
+            selectedBilling = null;
+            PaymentCompleted = false;
+            DisplayBilling();
 
             if (keyword.Length == 0)
             {
@@ -167,21 +225,7 @@ namespace UI
 
             try
             {
-                BillingInfo result;
-                int reservationId;
-
-                // Exact reservation ID search or guest-name search.
-                if (int.TryParse(keyword, out reservationId))
-                {
-                    result =
-                        Operations.GetCheckedInBillingByReservationId(
-                            reservationId);
-                }
-                else
-                {
-                    result =
-                        Operations.GetCheckedInBilling(keyword);
-                }
+                BillingInfo result = Operations.GetCheckedInBilling(keyword);
 
                 if (result == null)
                 {
@@ -205,6 +249,15 @@ namespace UI
                 cmbPaymentMethod.SelectedIndex = -1;
 
                 DisplayBilling();
+                if (selectedBilling.CheckOutDate.HasValue &&
+                    selectedBilling.CheckOutDate.Value.Date != DateTime.Today)
+                {
+                    MessageBox.Show(this,
+                        "Checkout is available only on the scheduled date: " +
+                        selectedBilling.CheckOutDate.Value.ToString("MMM dd, yyyy h:mm tt") +
+                        ". Today is " + DateTime.Today.ToString("MMM dd, yyyy h:mm tt") + ".",
+                        "Checkout Date Restriction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
             catch (Exception ex)
             {
@@ -221,7 +274,11 @@ namespace UI
             bool hasGuest = selectedBilling != null;
 
             btnConfirmPayment.Enabled =
-                hasGuest && !PaymentCompleted;
+                hasGuest && !PaymentCompleted && selectedBilling.CheckOutDate.HasValue &&
+                selectedBilling.CheckOutDate.Value.Date == DateTime.Today &&
+                selectedBilling.ReservationFeeStatus != "Awaiting Verification";
+            btnVerifyFee.Enabled = hasGuest && !PaymentCompleted && selectedBilling.ReservationFeeAmount > 0m &&
+                (selectedBilling.ReservationFeeStatus == "Unpaid" || selectedBilling.ReservationFeeStatus == "Awaiting Verification");
 
             lblReservationIDOutput.Text =
                 hasGuest
@@ -247,13 +304,13 @@ namespace UI
             label3.Text =
                 hasGuest && selectedBilling.CheckInDate.HasValue
                     ? selectedBilling.CheckInDate.Value
-                        .ToString("MMM dd, yyyy")
+                        .ToString("MMM dd, yyyy h:mm tt")
                     : "Output";
 
             lblCheckOutOutput.Text =
                 hasGuest && selectedBilling.CheckOutDate.HasValue
                     ? selectedBilling.CheckOutDate.Value
-                        .ToString("MMM dd, yyyy")
+                        .ToString("MMM dd, yyyy h:mm tt")
                     : "Output";
 
             label5.Text =
@@ -298,8 +355,10 @@ namespace UI
 
             lblPaymentAmountOutput.Text = lblTotalBill.Text;
             if(lblDepositCredit!=null)
-                lblDepositCredit.Text="Deposit credited: PHP "+(hasGuest?Money(selectedBilling.DepositPaid):"0.00")+
-                    "   |   Guest pays remaining balance";
+                lblDepositCredit.Text = hasGuest
+                    ? "Fee: PHP " + Money(selectedBilling.ReservationFeeAmount) + " | Paid: PHP " + Money(selectedBilling.DepositPaid) +
+                        " | " + selectedBilling.ReservationFeeStatus
+                    : "Reservation fee paid: PHP 0.00";
             if(btnAddService!=null)btnAddService.Enabled=hasGuest && !PaymentCompleted;
             if(btnViewServices!=null)btnViewServices.Enabled=hasGuest;
 
@@ -315,9 +374,7 @@ namespace UI
                 return;
             }
 
-            txtAmountReceived.Text = "0.00";
-            txtAmountReceived.ReadOnly = false;
-            lblChangeOutput.Text = "PHP 0.00";
+            PaymentMethod_Changed(this, EventArgs.Empty);
         }
 
         private static string Money(decimal value)
@@ -412,6 +469,25 @@ namespace UI
                 return;
             }
 
+            try
+            {
+                if (!selectedBilling.CheckOutDate.HasValue)
+                    throw new InvalidOperationException("Scheduled checkout date is missing. Reload the reservation.");
+                FrontDeskOperationsService.RequireScheduledCheckoutDate(
+                    selectedBilling.CheckOutDate.Value, DateTime.Today);
+            }
+            catch (InvalidOperationException ex)
+            {
+                MessageBox.Show(this, ex.Message, "Checkout Date Restriction",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (selectedBilling.ReservationFeeStatus == "Awaiting Verification")
+            {
+                MessageBox.Show(this, "Verify the submitted reservation fee first to avoid collecting it twice.", "Reservation Fee");
+                return;
+            }
             if (cmbPaymentMethod.SelectedIndex < 0)
             {
                 MessageBox.Show(
@@ -420,6 +496,12 @@ namespace UI
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
 
+                return;
+            }
+
+            if (selectedBilling.TotalBill == 0m && cmbPaymentMethod.Text != "Cash")
+            {
+                MessageBox.Show(this, "No remaining balance. Select Cash with PHP 0.00 to complete checkout without another transfer.", "No Balance Due");
                 return;
             }
 
@@ -474,7 +556,8 @@ namespace UI
                     selectedBilling.GuestName +
                     "\nReservation ID: " +
                     selectedBilling.ReservationId +
-                    "\nTotal Bill: PHP " +
+                    "\nReservation fee paid: PHP " + Money(selectedBilling.DepositPaid) +
+                    "\nCheckout balance: PHP " +
                     Money(selectedBilling.TotalBill) +
                     "\nMethod: " +
                     cmbPaymentMethod.Text,
@@ -488,7 +571,7 @@ namespace UI
             string gcashReference=null;
             if(cmbPaymentMethod.Text=="GCash")
             {
-                gcashReference=PaymentUiDialogs.RequestGcCashReference(this,selectedBilling.TotalBill,"Checkout / Final Payment");
+                gcashReference=PaymentUiDialogs.RequestGcCashReference(this,selectedBilling.TotalBill,"Checkout balance (after reservation fee credit)");
                 if(gcashReference==null)return;
             }
 

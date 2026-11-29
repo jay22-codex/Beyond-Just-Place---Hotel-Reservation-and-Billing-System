@@ -1,41 +1,43 @@
-﻿using System.Data.SqlClient;
+using System.Configuration;
+using System.Data.SqlClient;
 
 namespace BusinessLogic
 {
-    /// <summary>
-    /// One local SQL Server LocalDB configuration for the whole application.
-    /// Every developer gets an independent database on his/her own Windows PC.
-    /// </summary>
     public static class DatabaseConfig
     {
         public const string DatabaseName = "BeyondJustPlaceDB";
         public const string LocalDbInstance = @"(localdb)\MSSQLLocalDB";
 
+        private static SqlConnectionStringBuilder Build(string catalog)
+        {
+            var configured = ConfigurationManager.ConnectionStrings["HotelDB"];
+            SqlConnectionStringBuilder builder = configured != null &&
+                !string.IsNullOrWhiteSpace(configured.ConnectionString)
+                ? new SqlConnectionStringBuilder(configured.ConnectionString)
+                : new SqlConnectionStringBuilder
+                {
+                    DataSource = LocalDbInstance,
+                    IntegratedSecurity = true,
+                    ConnectTimeout = 30
+                };
+            builder.InitialCatalog = catalog;
+            builder.MultipleActiveResultSets = true;
+            return builder;
+        }
+
+        public static bool UsesLocalDb
+        {
+            get { return Build(DatabaseName).DataSource.ToLowerInvariant().Contains("(localdb)"); }
+        }
+
         public static string MasterConnectionString
         {
-            get
-            {
-                SqlConnectionStringBuilder builder = new SqlConnectionStringBuilder();
-                builder.DataSource = LocalDbInstance;
-                builder.InitialCatalog = "master";
-                builder.IntegratedSecurity = true;
-                builder.ConnectTimeout = 30;    
-                return builder.ConnectionString;
-            }
+            get { return Build("master").ConnectionString; }
         }
 
         public static string ConnectionString
         {
-            get
-            {
-                SqlConnectionStringBuilder builder = new SqlConnectionStringBuilder();
-                builder.DataSource = LocalDbInstance;
-                builder.InitialCatalog = DatabaseName;
-                builder.IntegratedSecurity = true;
-                builder.ConnectTimeout = 30;
-                builder.MultipleActiveResultSets = true;
-                return builder.ConnectionString;
-            }
+            get { return Build(DatabaseName).ConnectionString; }
         }
     }
 }

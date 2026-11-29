@@ -1,4 +1,4 @@
-﻿namespace UI
+namespace UI
 {
     partial class AdminDashboard
     {
@@ -33,6 +33,9 @@
             this.btnRoomTypes = new System.Windows.Forms.Button();
             this.btnGuestRecords = new System.Windows.Forms.Button();
             this.btnAvailability = new System.Windows.Forms.Button();
+            this.btnDeactivatedRecords = new System.Windows.Forms.Button();
+            this.btnAuditHistory = new System.Windows.Forms.Button();
+            this.btnBackupDatabase = new System.Windows.Forms.Button();
             this.btnLogin = new System.Windows.Forms.Button();
             this.label1 = new System.Windows.Forms.Label();
             this.lblRole = new System.Windows.Forms.Label();
@@ -106,6 +109,30 @@
             this.btnAvailability.TabIndex = 23;
             this.btnAvailability.Text = "Availability View";
             this.btnAvailability.UseVisualStyleBackColor = true;
+            //
+            // btnDeactivatedRecords
+            //
+            this.btnDeactivatedRecords.Font = new System.Drawing.Font("Arial", 10.5F, System.Drawing.FontStyle.Bold);
+            this.btnDeactivatedRecords.Location = new System.Drawing.Point(15, 317);
+            this.btnDeactivatedRecords.Name = "btnDeactivatedRecords";
+            this.btnDeactivatedRecords.Size = new System.Drawing.Size(194, 47);
+            this.btnDeactivatedRecords.TabIndex = 24;
+            this.btnDeactivatedRecords.Text = "Deactivated Accounts";
+            this.btnDeactivatedRecords.UseVisualStyleBackColor = true;
+            // btnAuditHistory
+            this.btnAuditHistory.Name = "btnAuditHistory";
+            this.btnAuditHistory.Text = "Audit History";
+            this.btnAuditHistory.Location = new System.Drawing.Point(15, 377);
+            this.btnAuditHistory.Size = new System.Drawing.Size(194, 47);
+            this.btnAuditHistory.Font = new System.Drawing.Font("Arial", 11F, System.Drawing.FontStyle.Bold);
+            this.btnAuditHistory.UseVisualStyleBackColor = true;
+            // btnBackupDatabase
+            this.btnBackupDatabase.Name = "btnBackupDatabase";
+            this.btnBackupDatabase.Text = "Backup Local Database";
+            this.btnBackupDatabase.Location = new System.Drawing.Point(15, 437);
+            this.btnBackupDatabase.Size = new System.Drawing.Size(194, 47);
+            this.btnBackupDatabase.Font = new System.Drawing.Font("Arial", 10F, System.Drawing.FontStyle.Bold);
+            this.btnBackupDatabase.UseVisualStyleBackColor = true;
             // 
             // btnLogin
             // 
@@ -391,6 +418,9 @@
             this.Controls.Add(this.btnRoomTypes);
             this.Controls.Add(this.btnGuestRecords);
             this.Controls.Add(this.btnAvailability);
+            this.Controls.Add(this.btnDeactivatedRecords);
+            this.Controls.Add(this.btnAuditHistory);
+            this.Controls.Add(this.btnBackupDatabase);
             this.Controls.Add(this.splitter1);
             this.Name = "AdminDashboard";
             this.Text = "Beyond Just Place - Admin Dashboard";
@@ -419,6 +449,9 @@
         private System.Windows.Forms.Button btnRoomTypes;
         private System.Windows.Forms.Button btnGuestRecords;
         private System.Windows.Forms.Button btnAvailability;
+        private System.Windows.Forms.Button btnDeactivatedRecords;
+        private System.Windows.Forms.Button btnAuditHistory;
+        private System.Windows.Forms.Button btnBackupDatabase;
         private System.Windows.Forms.Button btnLogin;
         private System.Windows.Forms.Label label1;
         private System.Windows.Forms.Label lblRole;

@@ -15,21 +15,15 @@ namespace UI
         private GroupBox details;
         private DataGridView dgvReservations;
         private TextBox txtSearch;
-        private TextBox txtIdNumber;
         private RichTextBox txtDetails;
-        private CheckBox chkChecked;
         private Button btnSearch;
         private Button btnRefresh;
-        private Button btnBrowse;
-        private Button btnVerify;
-        private Button btnVerifyDeposit;
         private Button btnConfirm;
         private Button btnCancelBooking;
         private Label lblCount;
         private Label lblStatus;
         private Label title;
         private Label searchText;
-        private Label idText;
 
         protected override void Dispose(bool disposing)
         {
@@ -49,18 +43,12 @@ namespace UI
             this.txtSearch = new System.Windows.Forms.TextBox();
             this.btnSearch = new System.Windows.Forms.Button();
             this.btnRefresh = new System.Windows.Forms.Button();
-            this.btnBrowse = new System.Windows.Forms.Button();
             this.split = new System.Windows.Forms.SplitContainer();
             this.bookings = new System.Windows.Forms.GroupBox();
             this.dgvReservations = new System.Windows.Forms.DataGridView();
             this.details = new System.Windows.Forms.GroupBox();
             this.txtDetails = new System.Windows.Forms.RichTextBox();
             this.actionBar = new System.Windows.Forms.Panel();
-            this.idText = new System.Windows.Forms.Label();
-            this.txtIdNumber = new System.Windows.Forms.TextBox();
-            this.chkChecked = new System.Windows.Forms.CheckBox();
-            this.btnVerify = new System.Windows.Forms.Button();
-            this.btnVerifyDeposit = new System.Windows.Forms.Button();
             this.btnConfirm = new System.Windows.Forms.Button();
             this.btnCancelBooking = new System.Windows.Forms.Button();
             this.lblStatus = new System.Windows.Forms.Label();
@@ -87,7 +75,7 @@ namespace UI
 
             // title
             this.title.Name = "title";
-            this.title.Text = "RESERVATION RECORDS  /  GUEST ID REVIEW";
+            this.title.Text = "RESERVATIONS  /  REVIEW & CONFIRM";
             this.title.ForeColor = System.Drawing.Color.White;
             this.title.Font = new System.Drawing.Font("Arial", 18F, System.Drawing.FontStyle.Bold);
             this.title.AutoSize = false;
@@ -105,7 +93,6 @@ namespace UI
             this.searchBar.Controls.Add(this.txtSearch);
             this.searchBar.Controls.Add(this.btnSearch);
             this.searchBar.Controls.Add(this.btnRefresh);
-            this.searchBar.Controls.Add(this.btnBrowse);
 
             // searchText
             this.searchText.Name = "searchText";
@@ -145,17 +132,6 @@ namespace UI
             this.btnRefresh.Font = new System.Drawing.Font("Arial", 9.5F, System.Drawing.FontStyle.Bold);
             this.btnRefresh.TabIndex = 2;
 
-            // btnBrowse
-            this.btnBrowse.Name = "btnBrowse";
-            this.btnBrowse.Text = "Browse Rooms / New Booking";
-            this.btnBrowse.Location = new System.Drawing.Point(810, 31);
-            this.btnBrowse.Size = new System.Drawing.Size(270, 36);
-            this.btnBrowse.BackColor = System.Drawing.Color.Gainsboro;
-            this.btnBrowse.UseVisualStyleBackColor = false;
-            this.btnBrowse.FlatStyle = System.Windows.Forms.FlatStyle.Standard;
-            this.btnBrowse.Font = new System.Drawing.Font("Arial", 9.5F, System.Drawing.FontStyle.Bold);
-            this.btnBrowse.TabIndex = 3;
-
             // split
             this.split.Name = "split";
             this.split.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -171,7 +147,7 @@ namespace UI
 
             // bookings
             this.bookings.Name = "bookings";
-            this.bookings.Text = "Existing Reservations - No room-type/availability selection on this screen";
+            this.bookings.Text = "Reservation Requests - Booking Status";
             this.bookings.Dock = System.Windows.Forms.DockStyle.Fill;
             this.bookings.BackColor = System.Drawing.Color.FromArgb(128, 128, 255);
             this.bookings.Font = new System.Drawing.Font("Arial", 11F, System.Drawing.FontStyle.Bold);
@@ -196,7 +172,7 @@ namespace UI
 
             // details
             this.details.Name = "details";
-            this.details.Text = "Selected Guest & Booking Information";
+            this.details.Text = "Selected Reservation - Review Guest & Stay Details";
             this.details.Dock = System.Windows.Forms.DockStyle.Fill;
             this.details.BackColor = System.Drawing.Color.FromArgb(128, 128, 255);
             this.details.Font = new System.Drawing.Font("Arial", 11F, System.Drawing.FontStyle.Bold);
@@ -215,66 +191,18 @@ namespace UI
             // actionBar
             this.actionBar.Name = "actionBar";
             this.actionBar.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.actionBar.Height = 121;
+            this.actionBar.Height = 96;
             this.actionBar.AutoScroll = true;
             this.actionBar.BackColor = System.Drawing.Color.FromArgb(238, 235, 251);
-            this.actionBar.Controls.Add(this.idText);
-            this.actionBar.Controls.Add(this.txtIdNumber);
-            this.actionBar.Controls.Add(this.chkChecked);
-            this.actionBar.Controls.Add(this.btnVerify);
-            this.actionBar.Controls.Add(this.btnVerifyDeposit);
             this.actionBar.Controls.Add(this.btnConfirm);
             this.actionBar.Controls.Add(this.btnCancelBooking);
             this.actionBar.Controls.Add(this.lblStatus);
 
-            // idText
-            this.idText.Name = "idText";
-            this.idText.Text = "Physical ID number:";
-            this.idText.AutoSize = true;
-            this.idText.Location = new System.Drawing.Point(18, 12);
-            this.idText.Font = new System.Drawing.Font("Arial", 10F, System.Drawing.FontStyle.Bold);
-
-            // txtIdNumber
-            this.txtIdNumber.Name = "txtIdNumber";
-            this.txtIdNumber.Location = new System.Drawing.Point(175, 9);
-            this.txtIdNumber.Size = new System.Drawing.Size(255, 29);
-            this.txtIdNumber.Font = new System.Drawing.Font("Arial", 11F);
-            this.txtIdNumber.TabIndex = 6;
-
-            // chkChecked
-            this.chkChecked.Name = "chkChecked";
-            this.chkChecked.Text = "I checked the guest's physical ID";
-            this.chkChecked.Location = new System.Drawing.Point(445, 12);
-            this.chkChecked.AutoSize = true;
-            this.chkChecked.Font = new System.Drawing.Font("Arial", 9.5F);
-            this.chkChecked.TabIndex = 7;
-
-            // btnVerify
-            this.btnVerify.Name = "btnVerify";
-            this.btnVerify.Text = "Verify Guest ID";
-            this.btnVerify.Location = new System.Drawing.Point(765, 6);
-            this.btnVerify.Size = new System.Drawing.Size(140, 38);
-            this.btnVerify.BackColor = System.Drawing.Color.FromArgb(128, 128, 255);
-            this.btnVerify.UseVisualStyleBackColor = false;
-            this.btnVerify.FlatStyle = System.Windows.Forms.FlatStyle.Standard;
-            this.btnVerify.Font = new System.Drawing.Font("Arial", 9.5F, System.Drawing.FontStyle.Bold);
-            this.btnVerify.TabIndex = 8;
-
-            // btnVerifyDeposit
-            this.btnVerifyDeposit.Name = "btnVerifyDeposit";
-            this.btnVerifyDeposit.Text = "Verify Reservation Fee";
-            this.btnVerifyDeposit.Location = new System.Drawing.Point(20, 62);
-            this.btnVerifyDeposit.Size = new System.Drawing.Size(206, 38);
-            this.btnVerifyDeposit.BackColor = System.Drawing.Color.FromArgb(128, 128, 255);
-            this.btnVerifyDeposit.UseVisualStyleBackColor = false;
-            this.btnVerifyDeposit.Font = new System.Drawing.Font("Arial", 9.5F, System.Drawing.FontStyle.Bold);
-            this.btnVerifyDeposit.TabIndex = 11;
-
             // btnConfirm
             this.btnConfirm.Name = "btnConfirm";
-            this.btnConfirm.Text = "Confirm Pending";
-            this.btnConfirm.Location = new System.Drawing.Point(919, 6);
-            this.btnConfirm.Size = new System.Drawing.Size(170, 38);
+            this.btnConfirm.Text = "Confirm Reservation";
+            this.btnConfirm.Location = new System.Drawing.Point(20, 10);
+            this.btnConfirm.Size = new System.Drawing.Size(210, 38);
             this.btnConfirm.BackColor = System.Drawing.Color.Gainsboro;
             this.btnConfirm.UseVisualStyleBackColor = false;
             this.btnConfirm.FlatStyle = System.Windows.Forms.FlatStyle.Standard;
@@ -283,9 +211,9 @@ namespace UI
 
             // btnCancelBooking
             this.btnCancelBooking.Name = "btnCancelBooking";
-            this.btnCancelBooking.Text = "Cancel Booking";
-            this.btnCancelBooking.Location = new System.Drawing.Point(1098, 6);
-            this.btnCancelBooking.Size = new System.Drawing.Size(170, 38);
+            this.btnCancelBooking.Text = "Reject / Cancel";
+            this.btnCancelBooking.Location = new System.Drawing.Point(245, 10);
+            this.btnCancelBooking.Size = new System.Drawing.Size(190, 38);
             this.btnCancelBooking.BackColor = System.Drawing.Color.Gainsboro;
             this.btnCancelBooking.UseVisualStyleBackColor = false;
             this.btnCancelBooking.FlatStyle = System.Windows.Forms.FlatStyle.Standard;
@@ -294,9 +222,9 @@ namespace UI
 
             // lblStatus
             this.lblStatus.Name = "lblStatus";
-            this.lblStatus.Text = "Select a reservation to review guest details and verify the physical ID.";
-            this.lblStatus.Location = new System.Drawing.Point(242, 66);
-            this.lblStatus.Size = new System.Drawing.Size(1010, 35);
+            this.lblStatus.Text = "Select a reservation to review the details and confirm or reject the booking.";
+            this.lblStatus.Location = new System.Drawing.Point(20, 55);
+            this.lblStatus.Size = new System.Drawing.Size(1250, 30);
             this.lblStatus.Font = new System.Drawing.Font("Arial", 10F);
             this.lblStatus.AutoEllipsis = true;
 

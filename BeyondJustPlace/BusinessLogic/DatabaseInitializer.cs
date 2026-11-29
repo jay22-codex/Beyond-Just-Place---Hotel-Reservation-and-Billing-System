@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Data;
 using System.Data.SqlClient;
 using System.Diagnostics;
@@ -17,6 +17,7 @@ namespace BusinessLogic
             EnsureLocalDbIsReachable();
             EnsureDatabaseExists();
             EnsureSchema();
+            EnsureCustomerBookingSchema();
             SeedDefaults();
         }
 
@@ -39,7 +40,7 @@ namespace BusinessLogic
                 {
                     lastError = ex;
 
-                    if (attempt == 0)
+                    if (attempt == 0 && DatabaseConfig.UsesLocalDb)
                         TryStartAutomaticLocalDbInstance();
 
                     Thread.Sleep(1200);
@@ -47,9 +48,9 @@ namespace BusinessLogic
             }
 
             throw new InvalidOperationException(
-                "SQL Server Express LocalDB could not be started. " +
-                "Install the SQL Server Express LocalDB component through " +
-                "Visual Studio Installer, then run the program again.\n\n" +
+                "The configured SQL Server is not reachable. " +
+                "For a local installation, install SQL Server Express LocalDB. " +
+                "For a shared server, verify its address, access permissions and network.\n\n" +
                 "Technical details: " +
                 (lastError == null ? "Unknown LocalDB error." : lastError.Message),
                 lastError);
@@ -154,6 +155,8 @@ BEGIN
         RoomId INT NOT NULL,
         CheckInDate DATE NOT NULL,
         CheckOutDate DATE NOT NULL,
+        CheckInTime TIME(0) NOT NULL CONSTRAINT DF_Reservations_CheckInTime DEFAULT ('14:00:00'),
+        CheckOutTime TIME(0) NOT NULL CONSTRAINT DF_Reservations_CheckOutTime DEFAULT ('12:00:00'),
         ReservationStatus NVARCHAR(30) NOT NULL,
         NumberOfGuests INT NOT NULL CONSTRAINT DF_Reservations_Guests DEFAULT 1,
         Adults INT NOT NULL CONSTRAINT DF_Reservations_Adults DEFAULT 1,
@@ -165,7 +168,7 @@ BEGIN
         CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Reservations_CreatedAt DEFAULT SYSDATETIME(),
         CONSTRAINT FK_Reservations_Guests FOREIGN KEY (GuestId) REFERENCES dbo.Guests(GuestId),
         CONSTRAINT FK_Reservations_Rooms FOREIGN KEY (RoomId) REFERENCES dbo.Rooms(RoomId),
-        CONSTRAINT CK_Reservations_Dates CHECK (CheckOutDate > CheckInDate)
+        CONSTRAINT CK_Reservations_Dates CHECK (CheckOutDate > CheckInDate OR (CheckOutDate = CheckInDate AND CheckOutTime > CheckInTime))
     );
 END;
 
@@ -203,6 +206,17 @@ BEGIN
     );
 END;");
 
+                // Older deployments may lack CreatedAt on Users, Guests and Rooms.
+                // The deactivated-records screen reads this field on ALL three tables.
+                // Keep historical rows: NULL means a legacy creation date was not recorded.
+                // New records receive the SQL Server timestamp automatically.
+                EnsureColumn(connection, "dbo.Users", "CreatedAt",
+                    "DATETIME2 NULL CONSTRAINT DF_Users_CreatedAt_Upgrade DEFAULT SYSDATETIME()");
+                EnsureColumn(connection, "dbo.Guests", "CreatedAt",
+                    "DATETIME2 NULL CONSTRAINT DF_Guests_CreatedAt_Upgrade DEFAULT SYSDATETIME()");
+                EnsureColumn(connection, "dbo.Rooms", "CreatedAt",
+                    "DATETIME2 NULL CONSTRAINT DF_Rooms_CreatedAt_Upgrade DEFAULT SYSDATETIME()");
+
                 // Upgrade older local databases without deleting their records.
                 EnsureColumn(connection, "dbo.Guests", "Email", "NVARCHAR(254) NULL");
                 EnsureColumn(connection, "dbo.Guests", "HomeAddress", "NVARCHAR(500) NULL");
@@ -215,6 +229,24 @@ END;");
                 EnsureColumn(connection, "dbo.Reservations", "NumberOfGuests", "INT NOT NULL CONSTRAINT DF_Reservations_Guests_Upgrade DEFAULT 1");
                 EnsureColumn(connection, "dbo.Reservations", "Adults", "INT NOT NULL CONSTRAINT DF_Reservations_Adults_Upgrade DEFAULT 1");
                 EnsureColumn(connection, "dbo.Reservations", "Children", "INT NOT NULL CONSTRAINT DF_Reservations_Children_Upgrade DEFAULT 0");
+                // Existing DATE rows keep their values; new TIME fields safely default to the
+                // historic hotel schedule (2 PM arrival / noon departure). No data is deleted.
+                EnsureColumn(connection, "dbo.Reservations", "CheckInTime",
+                    "TIME(0) NOT NULL CONSTRAINT DF_Reservations_CheckInTime_Upgrade DEFAULT ('14:00:00')");
+                EnsureColumn(connection, "dbo.Reservations", "CheckOutTime",
+                    "TIME(0) NOT NULL CONSTRAINT DF_Reservations_CheckOutTime_Upgrade DEFAULT ('12:00:00')");
+                // Drop the old date-only constraint before permitting same-day stays.
+                // Re-create a correct date+time ordering rule in a separate batch.
+                Execute(connection, @"
+IF EXISTS (SELECT 1 FROM sys.check_constraints
+           WHERE parent_object_id=OBJECT_ID(N'dbo.Reservations') AND name=N'CK_Reservations_Dates')
+    ALTER TABLE dbo.Reservations DROP CONSTRAINT CK_Reservations_Dates;");
+                Execute(connection, @"
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE parent_object_id=OBJECT_ID(N'dbo.Reservations') AND name=N'CK_Reservations_Dates')
+    ALTER TABLE dbo.Reservations WITH CHECK ADD CONSTRAINT CK_Reservations_Dates
+    CHECK (CheckOutDate>CheckInDate OR
+          (CheckOutDate=CheckInDate AND CheckOutTime>CheckInTime));");
                 EnsureColumn(connection, "dbo.Reservations", "RoomCount", "INT NOT NULL CONSTRAINT DF_Reservations_RoomCount_Upgrade DEFAULT 1");
                 EnsureColumn(connection, "dbo.Reservations", "SpecialRequest", "NVARCHAR(1000) NULL");
                 EnsureColumn(connection, "dbo.Reservations", "ReservationFeeAmount", "DECIMAL(18,2) NULL");
@@ -224,19 +256,71 @@ END;");
                 // Safe upgrades for professor-required guest, user and room data.
                 EnsureColumn(connection, "dbo.Guests", "IdNumber", "NVARCHAR(100) NULL");
                 EnsureColumn(connection, "dbo.Guests", "IsActive", "BIT NOT NULL CONSTRAINT DF_Guests_IsActive DEFAULT 1");
+                EnsureColumn(connection, "dbo.Guests", "DeactivatedAt", "DATETIME2 NULL");
+                EnsureColumn(connection, "dbo.Guests", "DeactivatedBy", "NVARCHAR(100) NULL");
                 EnsureColumn(connection, "dbo.Guests", "IdVerified", "BIT NOT NULL CONSTRAINT DF_Guests_IdVerified DEFAULT 0");
                 EnsureColumn(connection, "dbo.Users", "IsActive", "BIT NOT NULL CONSTRAINT DF_Users_IsActive DEFAULT 1");
+                EnsureColumn(connection, "dbo.Users", "DeactivatedAt", "DATETIME2 NULL");
+                EnsureColumn(connection, "dbo.Users", "DeactivatedBy", "NVARCHAR(100) NULL");
+                EnsureColumn(connection, "dbo.Users", "MustChangePassword", "BIT NOT NULL CONSTRAINT DF_Users_ForceChange DEFAULT 0");
+                EnsureColumn(connection, "dbo.Users", "FailedLoginAttempts", "INT NOT NULL CONSTRAINT DF_Users_LoginFailures DEFAULT 0");
+                EnsureColumn(connection, "dbo.Users", "LockoutUntil", "DATETIME2 NULL");
                 Execute(connection, @"IF COL_LENGTH(N'dbo.Users',N'Password') < 600
                     ALTER TABLE dbo.Users ALTER COLUMN [Password] NVARCHAR(300) NOT NULL;");
                 EnsureColumn(connection, "dbo.Rooms", "BedCount", "INT NULL");
                 EnsureColumn(connection, "dbo.Rooms", "SizeSqm", "INT NULL");
                 EnsureColumn(connection, "dbo.Rooms", "Description", "NVARCHAR(500) NULL");
                 EnsureColumn(connection, "dbo.Rooms", "IsActive", "BIT NOT NULL CONSTRAINT DF_Rooms_IsActive DEFAULT 1");
+                EnsureColumn(connection, "dbo.Rooms", "DeactivatedAt", "DATETIME2 NULL");
+                EnsureColumn(connection, "dbo.Rooms", "DeactivatedBy", "NVARCHAR(100) NULL");
                 EnsureColumn(connection, "dbo.Reservations", "ReservationFeeStatus", "NVARCHAR(30) NOT NULL CONSTRAINT DF_Reservations_FeeStatus DEFAULT N'Unpaid'");
                 EnsureColumn(connection, "dbo.Reservations", "ReservationFeeReference", "NVARCHAR(100) NULL");
                 EnsureColumn(connection, "dbo.Reservations", "KeysIssued", "BIT NOT NULL CONSTRAINT DF_Reservations_KeysIssued DEFAULT 0");
                 EnsureColumn(connection, "dbo.Reservations", "IdentityChecked", "BIT NOT NULL CONSTRAINT DF_Reservations_IdChecked DEFAULT 0");
+                EnsureColumn(connection, "dbo.Reservations", "IdentityVerifiedAt", "DATETIME2 NULL");
+                EnsureColumn(connection, "dbo.Reservations", "IdentityVerifiedBy", "NVARCHAR(100) NULL");
+                EnsureColumn(connection, "dbo.Reservations", "CheckOutAdjustedAt", "DATETIME2 NULL");
+                EnsureColumn(connection, "dbo.Reservations", "CheckOutAdjustedBy", "NVARCHAR(100) NULL");
+                EnsureColumn(connection, "dbo.Reservations", "CheckOutAdjustmentReason", "NVARCHAR(500) NULL");
+                EnsureColumn(connection, "dbo.Reservations", "RefundedAt", "DATETIME2 NULL");
+                EnsureColumn(connection, "dbo.Reservations", "RefundedBy", "NVARCHAR(100) NULL");
+                EnsureColumn(connection, "dbo.Reservations", "RefundReason", "NVARCHAR(500) NULL");
+                EnsureColumn(connection, "dbo.Reservations", "RefundReference", "NVARCHAR(100) NULL");
                 EnsureColumn(connection, "dbo.Payments", "PaymentReference", "NVARCHAR(100) NULL");
+
+                Execute(connection, @"
+IF OBJECT_ID(N'dbo.AuditLog', N'U') IS NULL
+CREATE TABLE dbo.AuditLog
+(
+    AuditId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    EventTime DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    Actor NVARCHAR(100) NOT NULL,
+    Action NVARCHAR(100) NOT NULL,
+    RecordType NVARCHAR(50) NOT NULL,
+    RecordId INT NULL,
+    Details NVARCHAR(1000) NULL
+);
+IF OBJECT_ID(N'dbo.Refunds',N'U') IS NULL
+CREATE TABLE dbo.Refunds
+(
+    RefundId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    ReservationId INT NOT NULL REFERENCES dbo.Reservations(ReservationId),
+    RefundAmount DECIMAL(18,2) NOT NULL,
+    RefundMethod NVARCHAR(30) NOT NULL,
+    RefundReference NVARCHAR(100) NULL,
+    Reason NVARCHAR(500) NOT NULL,
+    ProcessedBy NVARCHAR(100) NOT NULL,
+    RefundedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT CK_Refunds_Positive CHECK(RefundAmount > 0)
+);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_Refunds_Reservation'
+              AND object_id=OBJECT_ID(N'dbo.Refunds'))
+CREATE UNIQUE INDEX UX_Refunds_Reservation ON dbo.Refunds(ReservationId);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_Refunds_Reference'
+              AND object_id=OBJECT_ID(N'dbo.Refunds'))
+CREATE UNIQUE INDEX UX_Refunds_Reference ON dbo.Refunds(RefundReference)
+WHERE RefundReference IS NOT NULL;
+");
 
                 Execute(connection, @"
 IF OBJECT_ID(N'dbo.RoomTypes', N'U') IS NULL
@@ -380,6 +464,105 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Payments_PaidReservat
             Execute(connection, sql);
         }
 
+        // Customer booking accounts are separate from hotel staff credentials.
+        // Existing staff, guest and reservation tables are retained intact.
+        private static void EnsureCustomerBookingSchema()
+        {
+            using (SqlConnection connection = new SqlConnection(DatabaseConfig.ConnectionString))
+            {
+                connection.Open();
+                Execute(connection, @"
+IF OBJECT_ID(N'dbo.CustomerAccounts', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.CustomerAccounts
+    (
+        CustomerAccountId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_CustomerAccounts PRIMARY KEY,
+        Email NVARCHAR(254) NOT NULL,
+        PasswordHash NVARCHAR(300) NOT NULL,
+        FullName NVARCHAR(255) NOT NULL,
+        ContactNumber NVARCHAR(50) NOT NULL,
+        IsActive BIT NOT NULL CONSTRAINT DF_CustomerAccounts_IsActive DEFAULT (1),
+        FailedAttempts INT NOT NULL CONSTRAINT DF_CustomerAccounts_Failed DEFAULT (0),
+        LockedUntil DATETIME2 NULL,
+        RegisteredAt DATETIME2 NOT NULL CONSTRAINT DF_CustomerAccounts_Registered DEFAULT SYSDATETIME()
+    );
+END;
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_CustomerAccounts_Email'
+              AND object_id=OBJECT_ID(N'dbo.CustomerAccounts'))
+    CREATE UNIQUE INDEX UX_CustomerAccounts_Email ON dbo.CustomerAccounts(Email);
+");
+
+                // SQL Server compiles an entire SQL command before running its ALTER TABLE.
+                // Add newly introduced columns in separate commands before referencing them.
+                EnsureColumn(connection, "dbo.Reservations", "CustomerAccountId", "INT NULL");
+                Execute(connection, @"
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys
+               WHERE name=N'FK_Reservations_CustomerAccounts'
+               AND parent_object_id=OBJECT_ID(N'dbo.Reservations'))
+    ALTER TABLE dbo.Reservations ADD CONSTRAINT FK_Reservations_CustomerAccounts
+    FOREIGN KEY (CustomerAccountId) REFERENCES dbo.CustomerAccounts(CustomerAccountId);");
+
+                EnsureColumn(connection, "dbo.RoomTypes", "Amenities",
+                    "NVARCHAR(1000) NOT NULL CONSTRAINT DF_RoomTypes_Amenities DEFAULT (N'')");
+
+                // Backfill amenities only after SQL Server recognizes the new column.
+                Execute(connection, @"
+UPDATE dbo.RoomTypes SET Amenities=CASE TypeName
+    WHEN N'Standard' THEN N'Wi-Fi,Air conditioning,TV,Private bathroom,Work desk'
+    WHEN N'Deluxe' THEN N'Wi-Fi,Air conditioning,TV,Private bathroom,Sitting area,Mini-fridge'
+    WHEN N'Family' THEN N'Wi-Fi,Air conditioning,TV,Private bathroom,Family seating,Dining table'
+    WHEN N'Suite' THEN N'Wi-Fi,Air conditioning,TV,Private bathroom,Living area,Mini-fridge'
+    ELSE N'Wi-Fi,Air conditioning,Private bathroom' END
+WHERE Amenities IS NULL OR LTRIM(RTRIM(Amenities))=N'';
+");
+            }
+        }
+
+        private static void SeedProtectedUser(SqlConnection connection, string username, string role)
+        {
+            using (SqlCommand cmd = new SqlCommand(@"
+IF NOT EXISTS(SELECT 1 FROM dbo.Users WHERE Username=@name)
+ INSERT INTO dbo.Users(Username,Password,Role,MustChangePassword)
+ VALUES(@name,@hash,@role,1)", connection))
+            {
+                cmd.Parameters.Add("@name", SqlDbType.NVarChar, 50).Value = username;
+                cmd.Parameters.Add("@hash", SqlDbType.NVarChar, 300).Value =
+                    PasswordSecurity.Hash(Guid.NewGuid().ToString("N") + "-Temporary!");
+                cmd.Parameters.Add("@role", SqlDbType.NVarChar, 20).Value = role;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static void FlagKnownDemoPasswords(SqlConnection connection)
+        {
+            using (SqlCommand cmd = new SqlCommand(
+                "SELECT UserId,Username,Password FROM dbo.Users WHERE Username IN(N'admin',N'frontdesk')", connection))
+            {
+                var toUpdate = new System.Collections.Generic.List<int>();
+                using (SqlDataReader reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        string user = reader.GetString(1);
+                        string password = reader.GetString(2);
+                        string demo = user.Equals("admin", StringComparison.OrdinalIgnoreCase)
+                            ? "admin123" : "frontdesk123";
+                        if (PasswordSecurity.Verify(demo, password))
+                            toUpdate.Add(reader.GetInt32(0));
+                    }
+                }
+                foreach (int id in toUpdate)
+                {
+                    using (SqlCommand update = new SqlCommand(
+                        "UPDATE dbo.Users SET MustChangePassword=1 WHERE UserId=@id", connection))
+                    {
+                        update.Parameters.Add("@id", SqlDbType.Int).Value = id;
+                        update.ExecuteNonQuery();
+                    }
+                }
+            }
+        }
+
         private static void SeedDefaults()
         {
             using (SqlConnection connection =
@@ -387,14 +570,19 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Payments_PaidReservat
             {
                 connection.Open();
 
-                Execute(connection, @"
-IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Username = N'admin')
-    INSERT INTO dbo.Users (Username, Password, Role)
-    VALUES (N'admin', N'admin123', N'Admin');
-
-IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Username = N'frontdesk')
-    INSERT INTO dbo.Users (Username, Password, Role)
-    VALUES (N'frontdesk', N'frontdesk123', N'FrontDesk');");
+                // New installations receive random unusable temporary secrets.
+                // On the first launch the manager must choose unique passwords.
+                // Only seed on a truly empty user database. Renaming/deactivating
+                // an account must never silently recreate a privileged user.
+                using(SqlCommand existingUsers=new SqlCommand("SELECT COUNT(*) FROM dbo.Users",connection))
+                {
+                    if(Convert.ToInt32(existingUsers.ExecuteScalar())==0)
+                    {
+                        SeedProtectedUser(connection, "admin", "Admin");
+                        SeedProtectedUser(connection, "frontdesk", "FrontDesk");
+                    }
+                }
+                FlagKnownDemoPasswords(connection);
 
                 using (SqlCommand countCommand = new SqlCommand(
                     "SELECT COUNT(*) FROM dbo.Rooms", connection))
@@ -435,6 +623,10 @@ UPDATE rm SET rm.BedCount=COALESCE(rm.BedCount,t.BedCount),
     rm.Description=COALESCE(rm.Description,t.Description)
 FROM dbo.Rooms rm INNER JOIN dbo.RoomTypes t ON t.TypeName=rm.RoomType;
 ");
+
+                // Fixed fee applies to new bookings only; never alter historical reservation/payment snapshots.
+                Execute(connection, @"UPDATE dbo.RoomTypes SET ReservationFee=1000.00 WHERE ReservationFee<>1000.00;
+UPDATE dbo.Rooms SET ReservationFee=1000.00 WHERE ReservationFee IS NULL OR ReservationFee<>1000.00;");
 
                 // Maintain exactly at least 20 numbered records per default type.
                 // Existing rooms and their reservations are never deleted or renumbered.

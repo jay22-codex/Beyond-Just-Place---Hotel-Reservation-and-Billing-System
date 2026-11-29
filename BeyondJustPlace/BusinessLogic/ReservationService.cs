@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using BusinessLogic.Repository;
@@ -52,7 +52,7 @@ namespace BusinessLogic
             DateTime checkOut,
             string roomType)
         {
-            if (checkOut.Date <= checkIn.Date)
+            if (checkOut.Date < checkIn.Date || (checkOut.Date == checkIn.Date && checkOut.TimeOfDay <= checkIn.TimeOfDay))
                 throw new Exception(
                     "Check-out date must be later than check-in date.");
 
@@ -81,7 +81,7 @@ namespace BusinessLogic
                 throw new Exception(
                     "Please select a room.");
 
-            if (checkOut.Date <= checkIn.Date)
+            if (checkOut.Date < checkIn.Date || (checkOut.Date == checkIn.Date && checkOut.TimeOfDay <= checkIn.TimeOfDay))
                 throw new Exception(
                     "Check-out date must be later than check-in date.");
 

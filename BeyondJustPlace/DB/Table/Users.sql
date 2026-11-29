@@ -5,6 +5,8 @@
     [Password] NVARCHAR(300) NOT NULL,
     [Role] NVARCHAR(20) NOT NULL,
     [IsActive] BIT NOT NULL CONSTRAINT [DF_Users_IsActive] DEFAULT 1,
+    [DeactivatedAt] DATETIME2 NULL,
+    [DeactivatedBy] NVARCHAR(100) NULL,
     [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Users_CreatedAt] DEFAULT SYSDATETIME()
 );
 GO

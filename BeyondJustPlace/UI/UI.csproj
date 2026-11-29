@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -82,6 +82,13 @@
       <DependentUpon>WalkInCheckInForm.cs</DependentUpon>
     </Compile>
     <Compile Include="GuestBookingShared.cs" />
+    <Compile Include="GuestCustomerSession.cs" />
+    <Compile Include="GuestDepositDialog.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="GuestDepositDialog.Designer.cs"><DependentUpon>GuestDepositDialog.cs</DependentUpon></Compile>
+    <Compile Include="RoomInfoDialog.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="RoomInfoDialog.Designer.cs"><DependentUpon>RoomInfoDialog.cs</DependentUpon></Compile>
+    <Compile Include="GuestAccountForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="GuestAccountForm.Designer.cs"><DependentUpon>GuestAccountForm.cs</DependentUpon></Compile>
     <Compile Include="GuestRoomAvailabilityForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -95,8 +102,15 @@
       <DependentUpon>GuestBookingDetailsForm.cs</DependentUpon>
     </Compile>
     <Compile Include="CurrentUserSession.cs" />
+    <Compile Include="InitialSecuritySetupForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="InitialSecuritySetupForm.Designer.cs"><DependentUpon>InitialSecuritySetupForm.cs</DependentUpon></Compile>
     <Compile Include="PaymentUiDialogs.cs" />
-    <Compile Include="HotelManagementForms.cs" />
+    <Compile Include="RoomTypeManagerForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="RoomTypeManagerForm.Designer.cs"><DependentUpon>RoomTypeManagerForm.cs</DependentUpon></Compile>
+    <Compile Include="DeactivatedRecordsForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="DeactivatedRecordsForm.Designer.cs"><DependentUpon>DeactivatedRecordsForm.cs</DependentUpon></Compile>
+    <Compile Include="GuestMaintenanceForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="GuestMaintenanceForm.Designer.cs"><DependentUpon>GuestMaintenanceForm.cs</DependentUpon></Compile>
     <Compile Include="UiPolish.cs" />
     <Compile Include="Login.cs">
       <SubType>Form</SubType>
@@ -187,7 +201,6 @@
     <EmbeddedResource Include="RoomImages\SuiteRoom.png" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="PaymentAssets\README.txt" />
     <Content Include="PaymentAssets\GCashQR.png" Condition="Exists('PaymentAssets\GCashQR.png')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

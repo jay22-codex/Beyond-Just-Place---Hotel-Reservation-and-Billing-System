@@ -22,6 +22,7 @@ namespace BusinessLogic
 
     public class ReservationDetailsService
     {
+        public const decimal FixedReservationFee = 1000m;
         private readonly string connectionString = DatabaseConfig.ConnectionString;
 
         public Guest GetGuest(int guestId)
@@ -120,7 +121,7 @@ namespace BusinessLogic
             DateTime checkOut,
             string roomType)
         {
-            if (checkOut.Date <= checkIn.Date)
+            if (checkOut <= checkIn)
                 throw new InvalidOperationException(
                     "Check-out date must be after check-in date.");
 
@@ -144,8 +145,8 @@ namespace BusinessLogic
                         SELECT 1
                         FROM dbo.Reservations r
                         WHERE r.ReservationStatus IN ('Pending','Confirmed','Checked In')
-                          AND r.CheckInDate < @checkOut
-                          AND r.CheckOutDate > @checkIn
+                          AND (r.CheckInDate < CAST(@checkOut AS date) OR (r.CheckInDate = CAST(@checkOut AS date) AND r.CheckInTime < CAST(@checkOut AS time)))
+                          AND (r.CheckOutDate > CAST(@checkIn AS date) OR (r.CheckOutDate = CAST(@checkIn AS date) AND r.CheckOutTime > CAST(@checkIn AS time)))
                           AND
                           (
                               EXISTS
@@ -170,8 +171,8 @@ namespace BusinessLogic
                   ORDER BY rm.RoomNumber", connection))
             {
                 cmd.Parameters.Add("@type", SqlDbType.NVarChar, 100).Value = roomType.Trim();
-                cmd.Parameters.Add("@checkIn", SqlDbType.Date).Value = checkIn.Date;
-                cmd.Parameters.Add("@checkOut", SqlDbType.Date).Value = checkOut.Date;
+                cmd.Parameters.Add("@checkIn", SqlDbType.DateTime2).Value = checkIn;
+                cmd.Parameters.Add("@checkOut", SqlDbType.DateTime2).Value = checkOut;
 
                 connection.Open();
 
@@ -222,20 +223,86 @@ namespace BusinessLogic
                 request, feePaymentMethod);
         }
 
-        // One reservation can now contain one or many actual rooms.
-        public int CreateReservation(
-            int guestId,
-            IList<AvailableRoomInfo> requestedRooms,
-            DateTime checkIn,
-            DateTime checkOut,
-            int guests,
-            int adults,
-            int children,
-            int roomCount,
-            string request,
-            string feePaymentMethod)
+        // Existing guest booking API remains supported.
+        public int CreateReservation(int guestId, IList<AvailableRoomInfo> requestedRooms,
+            DateTime checkIn, DateTime checkOut, int guests, int adults,
+            int children, int roomCount, string request, string feePaymentMethod)
         {
-            if (guestId <= 0)
+            return CreateReservationInternal(guestId, null, requestedRooms,checkIn,checkOut,
+                guests,adults,children,roomCount,request,feePaymentMethod);
+        }
+
+        // Customers may attach a GCash receipt to their OWN Pending reservation.
+        // This never marks money Paid; only staff can verify the actual hotel account.
+        public void SubmitGuestDepositReference(int accountId, int reservationId, string reference)
+        {
+            reference=(reference??"").Trim();
+            if (accountId<=0 || reservationId<=0 || reference.Length<6 || reference.Length>100 ||
+                !System.Text.RegularExpressions.Regex.IsMatch(reference,@"^[a-zA-Z0-9-]+$"))
+                throw new InvalidOperationException("Enter a valid GCash reference number.");
+            using (SqlConnection connection=new SqlConnection(connectionString))
+            {
+                connection.Open();
+                using(SqlTransaction tx=connection.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    try
+                    {
+                        using(SqlCommand paymentCheck=new SqlCommand(
+                            "SELECT COUNT(*) FROM dbo.Payments WHERE PaymentReference=@ref",connection,tx))
+                        {
+                            paymentCheck.Parameters.Add("@ref",SqlDbType.NVarChar,100).Value=reference;
+                            if(Convert.ToInt32(paymentCheck.ExecuteScalar())>0)
+                                throw new InvalidOperationException("This GCash reference is already used.");
+                        }
+                        using(SqlCommand save=new SqlCommand(@"
+UPDATE dbo.Reservations SET ReservationFeeReference=@ref,
+    ReservationFeePaymentMethod=N'GCash',ReservationFeeStatus=N'Awaiting Verification'
+WHERE ReservationId=@reservation AND CustomerAccountId=@account
+  AND ReservationStatus=N'Pending' AND ISNULL(ReservationFeeAmount,0)>0
+  AND ISNULL(ReservationFeeStatus,N'Unpaid')=N'Unpaid'",connection,tx))
+                        {
+                            save.Parameters.Add("@ref",SqlDbType.NVarChar,100).Value=reference;
+                            save.Parameters.Add("@reservation",SqlDbType.Int).Value=reservationId;
+                            save.Parameters.Add("@account",SqlDbType.Int).Value=accountId;
+                            try
+                            {
+                                if(save.ExecuteNonQuery()!=1)
+                                    throw new InvalidOperationException("Booking is not eligible for GCash reference submission.");
+                            }
+                            catch(SqlException ex) when(ex.Number==2601 || ex.Number==2627)
+                            {
+                                throw new InvalidOperationException("This reference is already submitted on another reservation.",ex);
+                            }
+                        }
+                        tx.Commit();
+                    }
+                    catch { try{if(tx.Connection!=null)tx.Rollback();}catch{}throw; }
+                }
+            }
+        }
+
+        // Saves a NEW guest and the complete reservation in a single SQL transaction.
+        // If the room becomes unavailable, neither guest nor booking is committed.
+        public int CreateReservationWithGuest(Guest guest, IList<AvailableRoomInfo> requestedRooms,
+            DateTime checkIn, DateTime checkOut, int guests, int adults,
+            int children, int roomCount, string request, string feePaymentMethod, int? customerAccountId = null, string paymentReference = null)
+        {
+            if (guest == null || string.IsNullOrWhiteSpace(guest.GuestName) ||
+                string.IsNullOrWhiteSpace(guest.ContactNumber) ||
+                guest.GuestName.Trim().Length > 255 || guest.ContactNumber.Trim().Length > 50 ||
+                (guest.Email ?? "").Length > 254 || (guest.HomeAddress ?? "").Length > 500 ||
+                (guest.IdType ?? "").Length > 50 || (guest.IdNumber ?? "").Length > 100)
+                throw new InvalidOperationException("Enter valid guest details before making a reservation.");
+            return CreateReservationInternal(0, guest, requestedRooms,checkIn,checkOut,
+                guests,adults,children,roomCount,request,feePaymentMethod,customerAccountId,paymentReference);
+        }
+
+        private int CreateReservationInternal(int guestId, Guest newGuest,
+            IList<AvailableRoomInfo> requestedRooms, DateTime checkIn,DateTime checkOut,
+            int guests,int adults,int children,int roomCount,string request,string feePaymentMethod,
+            int? customerAccountId = null, string paymentReference = null)
+        {
+            if (guestId <= 0 && newGuest == null)
                 throw new InvalidOperationException("Save/select a guest first.");
 
             if (requestedRooms == null || requestedRooms.Count == 0)
@@ -248,13 +315,22 @@ namespace BusinessLogic
             if (requestedRooms.Select(r => r.RoomId).Distinct().Count() != requestedRooms.Count)
                 throw new InvalidOperationException("The same room cannot be selected twice.");
 
-            if (checkOut.Date <= checkIn.Date)
+            if (checkOut <= checkIn)
                 throw new InvalidOperationException("Check-out must be after check-in.");
 
             if (guests <= 0 || adults < 1 || children < 0 || adults + children != guests)
                 throw new InvalidOperationException(
                     "Number of Guests must equal Adults + Children (at least one adult).");
 
+            paymentReference = (paymentReference ?? "").Trim();
+            if (customerAccountId.HasValue && customerAccountId.Value <= 0)
+                throw new InvalidOperationException("You must sign in with a guest account.");
+            if (paymentReference.Length > 0 && (feePaymentMethod != "GCash" ||
+                paymentReference.Length < 6 || paymentReference.Length > 100 ||
+                !System.Text.RegularExpressions.Regex.IsMatch(paymentReference,@"^[a-zA-Z0-9-]+$")))
+                throw new InvalidOperationException("Enter a valid GCash reference number.");
+            if (feePaymentMethod == "GCash" && paymentReference.Length == 0)
+                throw new InvalidOperationException("The GCash reference is required for this payment method.");
             if (!string.IsNullOrWhiteSpace(request) && request.Length > 1000)
                 throw new InvalidOperationException(
                     "Special requests must be 1000 characters or fewer.");
@@ -268,6 +344,37 @@ namespace BusinessLogic
                 {
                     try
                     {
+                        if (customerAccountId.HasValue)
+                        {
+                            using (SqlCommand accountCheck = new SqlCommand(
+                                "SELECT COUNT(*) FROM dbo.CustomerAccounts WITH (UPDLOCK, HOLDLOCK) " +
+                                "WHERE CustomerAccountId=@customer AND IsActive=1", connection, transaction))
+                            {
+                                accountCheck.Parameters.Add("@customer", SqlDbType.Int).Value = customerAccountId.Value;
+                                if (Convert.ToInt32(accountCheck.ExecuteScalar()) != 1)
+                                    throw new InvalidOperationException("Guest login expired or inactive. Please sign in again.");
+                            }
+                        }
+                        if (newGuest != null)
+                        {
+                            using(SqlCommand insertGuest=new SqlCommand(@"
+INSERT INTO dbo.Guests(GuestName,ContactNumber,Email,HomeAddress,IdType,IdNumber)
+OUTPUT INSERTED.GuestId
+VALUES(@name,@contact,@email,@address,@type,@number)", connection,transaction))
+                            {
+                                insertGuest.Parameters.Add("@name",SqlDbType.NVarChar,255).Value=newGuest.GuestName.Trim();
+                                insertGuest.Parameters.Add("@contact",SqlDbType.NVarChar,50).Value=newGuest.ContactNumber.Trim();
+                                insertGuest.Parameters.Add("@email",SqlDbType.NVarChar,254).Value=
+                                    string.IsNullOrWhiteSpace(newGuest.Email)?(object)DBNull.Value:newGuest.Email.Trim();
+                                insertGuest.Parameters.Add("@address",SqlDbType.NVarChar,500).Value=
+                                    string.IsNullOrWhiteSpace(newGuest.HomeAddress)?(object)DBNull.Value:newGuest.HomeAddress.Trim();
+                                insertGuest.Parameters.Add("@type",SqlDbType.NVarChar,50).Value=
+                                    string.IsNullOrWhiteSpace(newGuest.IdType)?(object)DBNull.Value:newGuest.IdType.Trim();
+                                insertGuest.Parameters.Add("@number",SqlDbType.NVarChar,100).Value=
+                                    string.IsNullOrWhiteSpace(newGuest.IdNumber)?(object)DBNull.Value:newGuest.IdNumber.Trim();
+                                guestId=Convert.ToInt32(insertGuest.ExecuteScalar());
+                            }
+                        }
                         using (SqlCommand checkGuest = new SqlCommand(
                             "SELECT COUNT(*) FROM dbo.Guests WHERE GuestId=@id AND IsActive=1",
                             connection, transaction))
@@ -321,8 +428,20 @@ namespace BusinessLogic
                                     " guest(s). Add more rooms or choose larger rooms.");
                         }
 
-                        decimal totalReservationFee = confirmedRooms.Sum(
-                            r => r.ReservationFee.GetValueOrDefault());
+                        decimal totalReservationFee = FixedReservationFee;
+                        if (customerAccountId.HasValue && feePaymentMethod == "GCash" && totalReservationFee <= 0m)
+                            throw new InvalidOperationException("There is no reservation fee to pay for these rooms.");
+                        if (!string.IsNullOrEmpty(paymentReference))
+                        {
+                            using (SqlCommand duplicatePayment = new SqlCommand(
+                                "SELECT COUNT(*) FROM dbo.Payments WHERE PaymentReference=@ref",connection,transaction))
+                            {
+                                duplicatePayment.Parameters.Add("@ref",SqlDbType.NVarChar,100).Value=paymentReference;
+                                if (Convert.ToInt32(duplicatePayment.ExecuteScalar())>0)
+                                    throw new InvalidOperationException("This payment reference has already been used.");
+                            }
+                        }
+
 
                         int newId;
                         int primaryRoomId = confirmedRooms[0].RoomId;
@@ -330,29 +449,36 @@ namespace BusinessLogic
                         using (SqlCommand insert = new SqlCommand(
                             @"INSERT INTO dbo.Reservations
                               (
-                                  GuestId, RoomId,
-                                  CheckInDate, CheckOutDate,
+                                  GuestId, RoomId, CustomerAccountId,
+                                  CheckInDate, CheckOutDate, CheckInTime, CheckOutTime,
                                   ReservationStatus,
                                   NumberOfGuests, Adults, Children,
                                   RoomCount, SpecialRequest,
                                   ReservationFeeAmount,
-                                  ReservationFeePaymentMethod
+                                  ReservationFeePaymentMethod,
+                                  ReservationFeeReference,
+                                  ReservationFeeStatus
                               )
                               OUTPUT INSERTED.ReservationId
                               VALUES
                               (
-                                  @guestId, @roomId,
-                                  @checkIn, @checkOut,
+                                  @guestId, @roomId, @customerId,
+                                  @checkIn, @checkOut, @checkInTime, @checkOutTime,
                                   N'Pending',
                                   @guests, @adults, @children,
                                   @roomCount, @request,
-                                  @fee, @feeMethod
+                                  @fee, @feeMethod, @feeReference,
+                                  @feeStatus
                               )", connection, transaction))
                         {
                             insert.Parameters.Add("@guestId", SqlDbType.Int).Value = guestId;
                             insert.Parameters.Add("@roomId", SqlDbType.Int).Value = primaryRoomId;
+                            insert.Parameters.Add("@customerId", SqlDbType.Int).Value =
+                                customerAccountId.HasValue ? (object)customerAccountId.Value : DBNull.Value;
                             insert.Parameters.Add("@checkIn", SqlDbType.Date).Value = checkIn.Date;
                             insert.Parameters.Add("@checkOut", SqlDbType.Date).Value = checkOut.Date;
+                            insert.Parameters.Add("@checkInTime", SqlDbType.Time).Value = checkIn.TimeOfDay;
+                            insert.Parameters.Add("@checkOutTime", SqlDbType.Time).Value = checkOut.TimeOfDay;
                             insert.Parameters.Add("@guests", SqlDbType.Int).Value = guests;
                             insert.Parameters.Add("@adults", SqlDbType.Int).Value = adults;
                             insert.Parameters.Add("@children", SqlDbType.Int).Value = children;
@@ -366,6 +492,9 @@ namespace BusinessLogic
 
                             insert.Parameters.Add("@feeMethod", SqlDbType.NVarChar, 30).Value =
                                 NullIfEmpty(feePaymentMethod);
+                            insert.Parameters.Add("@feeReference",SqlDbType.NVarChar,100).Value = NullIfEmpty(paymentReference);
+                            insert.Parameters.Add("@feeStatus",SqlDbType.NVarChar,30).Value =
+                                !string.IsNullOrEmpty(paymentReference) ? "Awaiting Verification" : "Unpaid";
 
                             newId = Convert.ToInt32(insert.ExecuteScalar());
                         }
@@ -390,8 +519,7 @@ namespace BusinessLogic
                                 SqlParameter roomFee = roomInsert.Parameters.Add("@fee", SqlDbType.Decimal);
                                 roomFee.Precision = 18;
                                 roomFee.Scale = 2;
-                                roomFee.Value = room.ReservationFee.HasValue
-                                    ? (object)room.ReservationFee.Value : DBNull.Value;
+                                roomFee.Value = room.RoomId == confirmedRooms[0].RoomId ? totalReservationFee : 0m;
 
                                 roomInsert.ExecuteNonQuery();
                             }
@@ -463,8 +591,8 @@ namespace BusinessLogic
                 @"SELECT COUNT(*)
                   FROM dbo.Reservations r WITH (UPDLOCK, HOLDLOCK)
                   WHERE r.ReservationStatus IN ('Pending','Confirmed','Checked In')
-                    AND r.CheckInDate < @checkOut
-                    AND r.CheckOutDate > @checkIn
+                    AND (r.CheckInDate < CAST(@checkOut AS date) OR (r.CheckInDate = CAST(@checkOut AS date) AND r.CheckInTime < CAST(@checkOut AS time)))
+                    AND (r.CheckOutDate > CAST(@checkIn AS date) OR (r.CheckOutDate = CAST(@checkIn AS date) AND r.CheckOutTime > CAST(@checkIn AS time)))
                     AND
                     (
                         EXISTS
@@ -487,8 +615,8 @@ namespace BusinessLogic
                     )", connection, transaction))
             {
                 conflict.Parameters.Add("@roomId", SqlDbType.Int).Value = roomId;
-                conflict.Parameters.Add("@checkIn", SqlDbType.Date).Value = checkIn.Date;
-                conflict.Parameters.Add("@checkOut", SqlDbType.Date).Value = checkOut.Date;
+                conflict.Parameters.Add("@checkIn", SqlDbType.DateTime2).Value = checkIn;
+                conflict.Parameters.Add("@checkOut", SqlDbType.DateTime2).Value = checkOut;
                 return Convert.ToInt32(conflict.ExecuteScalar()) > 0;
             }
         }

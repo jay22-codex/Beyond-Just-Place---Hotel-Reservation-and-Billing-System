@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -147,8 +147,10 @@ namespace BusinessLogic.Repository
                           FROM dbo.Reservations res
                           WHERE res.ReservationStatus IN
                           ('Pending', 'Confirmed', 'Checked In')
-                          AND res.CheckInDate < @checkOut
-                          AND res.CheckOutDate > @checkIn
+                          AND (res.CheckInDate < CONVERT(date,@checkOut) OR
+                               (res.CheckInDate=CONVERT(date,@checkOut) AND res.CheckInTime<CONVERT(time,@checkOut)))
+                          AND (res.CheckOutDate > CONVERT(date,@checkIn) OR
+                               (res.CheckOutDate=CONVERT(date,@checkIn) AND res.CheckOutTime>CONVERT(time,@checkIn)))
                           AND
                           (
                               EXISTS
@@ -181,11 +183,11 @@ namespace BusinessLogic.Repository
 
                 command.Parameters.AddWithValue(
                     "@checkIn",
-                    checkIn.Date);
+                    checkIn.TimeOfDay == TimeSpan.Zero ? checkIn.Date.AddHours(14) : checkIn);
 
                 command.Parameters.AddWithValue(
                     "@checkOut",
-                    checkOut.Date);
+                    checkOut.TimeOfDay == TimeSpan.Zero ? checkOut.Date.AddHours(12) : checkOut);
 
                 SqlDataReader reader =
                     command.ExecuteReader();
@@ -247,26 +249,30 @@ namespace BusinessLogic.Repository
                                 if (!reader.Read())
                                     throw new InvalidOperationException("Room was not found.");
                                 rate = Convert.ToDecimal(reader["RoomRate"]);
-                                fee = reader["ReservationFee"] == DBNull.Value
-                                    ? (decimal?)null
-                                    : Convert.ToDecimal(reader["ReservationFee"]);
+                                fee = ReservationDetailsService.FixedReservationFee;
                             }
                         }
 
                         using (SqlCommand command = new SqlCommand(
                             @"INSERT INTO dbo.Reservations
-                              (GuestId, RoomId, CheckInDate, CheckOutDate,
-                               ReservationStatus, RoomCount)
+                              (GuestId, RoomId, CheckInDate, CheckOutDate, CheckInTime, CheckOutTime,
+                               ReservationStatus, RoomCount, ReservationFeeAmount)
                               OUTPUT INSERTED.ReservationId
                               VALUES
-                              (@guestId, @roomId, @checkIn, @checkOut, @status, 1)",
+                              (@guestId, @roomId, @checkIn, @checkOut, @inTime, @outTime, @status, 1, @bookingFee)",
                             connection, transaction))
                         {
                             command.Parameters.Add("@guestId", SqlDbType.Int).Value = guestId;
                             command.Parameters.Add("@roomId", SqlDbType.Int).Value = roomId;
                             command.Parameters.Add("@checkIn", SqlDbType.Date).Value = checkIn.Date;
                             command.Parameters.Add("@checkOut", SqlDbType.Date).Value = checkOut.Date;
+                            command.Parameters.Add("@inTime", SqlDbType.Time).Value =
+                                checkIn.TimeOfDay == TimeSpan.Zero ? TimeSpan.FromHours(14) : checkIn.TimeOfDay;
+                            command.Parameters.Add("@outTime", SqlDbType.Time).Value =
+                                checkOut.TimeOfDay == TimeSpan.Zero ? TimeSpan.FromHours(12) : checkOut.TimeOfDay;
                             command.Parameters.Add("@status", SqlDbType.NVarChar, 30).Value = status;
+                            SqlParameter bookingFee = command.Parameters.Add("@bookingFee", SqlDbType.Decimal);
+                            bookingFee.Precision = 18; bookingFee.Scale = 2; bookingFee.Value = ReservationDetailsService.FixedReservationFee;
                             reservationId = Convert.ToInt32(command.ExecuteScalar());
                         }
 
@@ -383,27 +389,12 @@ namespace BusinessLogic.Repository
 
         public void CheckInGuest(int reservationId)
         {
-            using (SqlConnection connection =
-                new SqlConnection(connectionString))
-            {
-                connection.Open();
-
-                string query =
-                    @"UPDATE dbo.Reservations
-                      SET ReservationStatus = 'Checked In'
-                      WHERE ReservationId = @reservationId
-                      AND ReservationStatus IN
-                      ('Pending', 'Confirmed')";
-
-                SqlCommand command =
-                    new SqlCommand(query, connection);
-
-                command.Parameters.AddWithValue(
-                    "@reservationId",
-                    reservationId);
-
-                command.ExecuteNonQuery();
-            }
+            // Keep legacy callers on the same ID, confirmation and date/time rules
+            // used by the active Front Desk check-in screen.
+            if (!new FrontDeskOperationsService().CheckIn(reservationId))
+                throw new InvalidOperationException(
+                    "Check-in was blocked. Confirm the reservation, verify the guest ID, " +
+                    "and check that the scheduled arrival time has been reached.");
         }
 
         public int GetTodayReservationCount()
@@ -418,6 +409,7 @@ namespace BusinessLogic.Repository
                       FROM dbo.Reservations
                       WHERE CAST(CheckInDate AS DATE) =
                             CAST(GETDATE() AS DATE)
+                      AND EXISTS(SELECT 1 FROM dbo.Guests g WHERE g.GuestId=dbo.Reservations.GuestId AND g.IsActive=1)
                       AND ReservationStatus <> 'Cancelled'";
 
                 SqlCommand command =
@@ -438,7 +430,8 @@ namespace BusinessLogic.Repository
                 string query =
                     @"SELECT COUNT(*)
                       FROM dbo.Reservations
-                      WHERE ReservationStatus = 'Checked In'";
+                      WHERE ReservationStatus = 'Checked In'
+                      AND EXISTS(SELECT 1 FROM dbo.Guests g WHERE g.GuestId=dbo.Reservations.GuestId AND g.IsActive=1)";
 
                 SqlCommand command =
                     new SqlCommand(query, connection);
@@ -460,6 +453,7 @@ namespace BusinessLogic.Repository
                       FROM dbo.Reservations
                       WHERE CAST(CheckInDate AS DATE) =
                             CAST(GETDATE() AS DATE)
+                      AND EXISTS(SELECT 1 FROM dbo.Guests g WHERE g.GuestId=dbo.Reservations.GuestId AND g.IsActive=1)
                       AND ReservationStatus IN
                       ('Pending', 'Confirmed')";
 
@@ -481,7 +475,8 @@ namespace BusinessLogic.Repository
                 string query =
                     @"SELECT COUNT(*)
                       FROM dbo.Reservations
-                      WHERE ReservationStatus = 'Pending'";
+                      WHERE ReservationStatus = 'Pending'
+                      AND EXISTS(SELECT 1 FROM dbo.Guests g WHERE g.GuestId=dbo.Reservations.GuestId AND g.IsActive=1)";
 
                 SqlCommand command =
                     new SqlCommand(query, connection);

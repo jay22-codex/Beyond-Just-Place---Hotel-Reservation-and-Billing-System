@@ -9,7 +9,8 @@ namespace BusinessLogic
     {
         private readonly string connectionString = DatabaseConfig.ConnectionString;
 
-        public DataTable GetReservations(string keyword, bool checkInOnly = false)
+        public DataTable GetReservations(string keyword, bool checkInOnly = false,
+            bool includeInactiveGuests = false)
         {
             DataTable result = new DataTable();
             using (SqlConnection connection = new SqlConnection(connectionString))
@@ -23,9 +24,13 @@ SELECT TOP (250)
     ISNULL(g.HomeAddress, N'') AS HomeAddress,
     ISNULL(g.IdType, N'') AS IdType,
     ISNULL(g.IdNumber, N'') AS IdNumber,
-    g.IdVerified AS IdVerified,
+    r.IdentityChecked AS IdVerified,
     r.CheckInDate AS CheckInDate,
     r.CheckOutDate AS CheckOutDate,
+    r.CheckInTime AS CheckInTime,
+    r.CheckOutTime AS CheckOutTime,
+    CONVERT(VARCHAR(10),r.CheckInDate,120)+N' '+CONVERT(VARCHAR(5),r.CheckInTime,108) AS CheckInDisplay,
+    CONVERT(VARCHAR(10),r.CheckOutDate,120)+N' '+CONVERT(VARCHAR(5),r.CheckOutTime,108) AS CheckOutDisplay,
     r.NumberOfGuests AS NumberOfGuests,
     r.Adults AS Adults,
     r.Children AS Children,
@@ -50,7 +55,8 @@ SELECT TOP (250)
 FROM dbo.Reservations r
 JOIN dbo.Guests g ON g.GuestId=r.GuestId
 JOIN dbo.Rooms rm ON rm.RoomId=r.RoomId
-WHERE (@checkin=0 OR r.ReservationStatus IN (N'Pending',N'Confirmed'))
+WHERE (@includeInactive=1 OR g.IsActive=1)
+  AND (@checkin=0 OR r.ReservationStatus IN (N'Pending',N'Confirmed'))
   AND (@keyword=N'' OR g.GuestName LIKE @pattern OR g.ContactNumber LIKE @pattern
        OR CONVERT(NVARCHAR(20),r.ReservationId)=@keyword
        OR EXISTS(SELECT 1 FROM dbo.ReservationRooms rr2
@@ -62,6 +68,7 @@ ORDER BY r.ReservationId DESC", connection))
                 cmd.Parameters.Add("@keyword", SqlDbType.NVarChar, 255).Value = query;
                 cmd.Parameters.Add("@pattern", SqlDbType.NVarChar, 260).Value = "%" + query + "%";
                 cmd.Parameters.Add("@checkin", SqlDbType.Bit).Value = checkInOnly;
+                cmd.Parameters.Add("@includeInactive", SqlDbType.Bit).Value = includeInactiveGuests;
                 using (SqlDataAdapter adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
             }
             return result;

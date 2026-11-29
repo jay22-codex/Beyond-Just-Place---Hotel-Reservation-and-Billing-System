@@ -23,6 +23,7 @@ namespace UI
         private DataGridView dgvRecentReservations;
         private TextBox txtDashboardSearch;
         private Panel dashboardTableHeader;
+        private Label lblDashboardLookup;
 
         protected override void Dispose(bool disposing)
         {
@@ -49,6 +50,7 @@ namespace UI
             this.dgvRecentReservations = new DataGridView();
             this.txtDashboardSearch = new TextBox();
             this.dashboardTableHeader = new Panel();
+            this.lblDashboardLookup = new Label();
 
             this.SuspendLayout();
 
@@ -148,14 +150,16 @@ namespace UI
             this.dashboardTableHeader.Height = 57;
             this.dashboardTableHeader.Padding = new Padding(16, 9, 16, 9);
             this.dashboardTableHeader.BackColor = Color.FromArgb(230, 228, 248);
-            Label lookup = new Label { Text = "Find guest, booking #, room, or phone:",
-                Location = new Point(17, 17), Size = new Size(360, 26),
-                Font = new Font("Arial", 10F, FontStyle.Bold) };
+            this.lblDashboardLookup.Name = "lblDashboardLookup";
+            this.lblDashboardLookup.Text = "Find guest, booking #, room, or phone:";
+            this.lblDashboardLookup.Location = new Point(17, 17);
+            this.lblDashboardLookup.Size = new Size(360, 26);
+            this.lblDashboardLookup.Font = new Font("Arial", 10F, FontStyle.Bold);
             this.txtDashboardSearch.Name = "txtDashboardSearch";
             this.txtDashboardSearch.Location = new Point(385, 13);
             this.txtDashboardSearch.Size = new Size(520, 32);
             this.txtDashboardSearch.Font = new Font("Arial", 11F);
-            this.dashboardTableHeader.Controls.Add(lookup);
+            this.dashboardTableHeader.Controls.Add(this.lblDashboardLookup);
             this.dashboardTableHeader.Controls.Add(this.txtDashboardSearch);
 
             this.dgvRecentReservations.Name = "dgvRecentReservations";

@@ -8,6 +8,8 @@
     [IdType] NVARCHAR(50) NULL,
     [IdNumber] NVARCHAR(100) NULL,
     [IsActive] BIT NOT NULL CONSTRAINT [DF_Guests_IsActive] DEFAULT 1,
+    [DeactivatedAt] DATETIME2 NULL,
+    [DeactivatedBy] NVARCHAR(100) NULL,
     [IdVerified] BIT NOT NULL CONSTRAINT [DF_Guests_IdVerified] DEFAULT 0,
     [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Guests_CreatedAt] DEFAULT SYSDATETIME()
 );

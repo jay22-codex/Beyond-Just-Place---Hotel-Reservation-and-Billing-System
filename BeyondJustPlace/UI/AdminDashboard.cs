@@ -12,6 +12,9 @@ namespace UI
         private readonly ReservationOverviewService reservationOverview = new ReservationOverviewService();
         private readonly Timer refreshTimer = new Timer();
         private bool loadingDashboard;
+        private MdiClient adminMdiClient;
+        private Form currentAdminPage;
+        private bool changingAdminPage;
 
         public AdminDashboard()
         {
@@ -35,11 +38,47 @@ namespace UI
             ArrangeAdminDashboard();
             btnDashboard.Click -= BtnDashboard_Click;
             btnDashboard.Click += BtnDashboard_Click;
-            btnRoomTypes.Click += (s,e)=>{if(!CurrentUserSession.RequireAdmin(this))return;
-                using(RoomTypeManagerForm form=new RoomTypeManagerForm())form.ShowDialog(this);};
-            btnGuestRecords.Click += (s,e)=>{if(!CurrentUserSession.RequireAdmin(this))return;
-                using(GuestMaintenanceForm form=new GuestMaintenanceForm())form.ShowDialog(this);};
+            btnRoomTypes.Click += (s,e) =>
+            {
+                if (!CurrentUserSession.RequireAdmin(this)) return;
+                ShowAdminPage(new RoomTypeManagerForm());
+            };
+            btnGuestRecords.Click += (s,e) =>
+            {
+                if (!CurrentUserSession.RequireAdmin(this)) return;
+                ShowAdminPage(new GuestMaintenanceForm());
+            };
             btnAvailability.Click += (s,e)=>ShowAvailability();
+            btnAuditHistory.Click += (s,e) =>
+            {
+                if(!CurrentUserSession.RequireAdmin(this))return;
+                try { ShowReadOnlyTable("Audit History - Read Only",
+                    new HotelAuditAndBackupService().GetRecentAuditEvents()); }
+                catch(Exception ex){MessageBox.Show(ex.Message,"Audit History",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+            };
+            btnBackupDatabase.Click += (s,e) =>
+            {
+                if(!CurrentUserSession.RequireAdmin(this))return;
+                using(SaveFileDialog dialog=new SaveFileDialog())
+                {
+                    dialog.Title="Save LocalDB Backup";
+                    dialog.Filter="SQL Server Backup (*.bak)|*.bak";
+                    dialog.FileName="BeyondJustPlace_"+DateTime.Today.ToString("yyyyMMdd")+".bak";
+                    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                    try
+                    {
+                        new HotelAuditAndBackupService().BackupDatabase(dialog.FileName,CurrentUserSession.Username);
+                        MessageBox.Show(this,"Database backup saved. Keep it in a secure location and test restoration using SQL Server Management Studio.",
+                            "Backup Created",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    }
+                    catch(Exception ex){MessageBox.Show(this,ex.Message,"Backup Failed",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+                }
+            };
+            btnDeactivatedRecords.Click += (s, e) =>
+            {
+                if (!CurrentUserSession.RequireAdmin(this)) return;
+                ShowAdminPage(new DeactivatedRecordsForm());
+            };
             try { this.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             button1.Click -= ManageRooms_Click;
@@ -51,6 +90,10 @@ namespace UI
             button3.Click += ViewReservations_Click;
             button4.Click -= ViewBillingRecords_Click;
             button4.Click += ViewBillingRecords_Click;
+
+            // The admin navigation stays visible while its pages open as
+            // genuine Windows Forms MDI children in the main content area.
+            InitializeAdminMdi();
         }
 
         private void AdminDashboard_Load(object sender, EventArgs e)
@@ -68,7 +111,136 @@ namespace UI
 
         private void BtnDashboard_Click(object sender, EventArgs e)
         {
-            RefreshDashboard(true);
+            ShowAdminDashboard();
+        }
+
+        private void InitializeAdminMdi()
+        {
+            IsMdiContainer = true;
+            foreach (Control control in Controls)
+            {
+                adminMdiClient = control as MdiClient;
+                if (adminMdiClient != null) break;
+            }
+            if (adminMdiClient == null)
+                throw new InvalidOperationException("Could not initialize the Admin MDI workspace.");
+
+            adminMdiClient.Dock = DockStyle.None;
+            adminMdiClient.BackColor = Color.FromArgb(241, 239, 249);
+            adminMdiClient.Visible = false;
+            Resize += (s, e) => ArrangeAdminMdi();
+            ArrangeAdminMdi();
+        }
+
+        private void ArrangeAdminMdi()
+        {
+            if (adminMdiClient == null) return;
+            int left = Math.Max(splitter1.Right, btnDashboard.Right) + 5;
+            adminMdiClient.SetBounds(left, 0,
+                Math.Max(100, ClientSize.Width - left), Math.Max(100, ClientSize.Height));
+        }
+
+        private void SetDashboardContentVisible(bool visible)
+        {
+            label2.Visible = visible;
+            groupBoxTotalReservation.Visible = visible;
+            groupBox1.Visible = visible;
+            groupBox2.Visible = visible;
+            groupBox3.Visible = visible;
+            groupBox4.Visible = visible;
+            groupBox5.Visible = visible;
+        }
+
+        private bool CloseAdminMdiPages()
+        {
+            foreach (Form page in MdiChildren)
+            {
+                page.Close();
+                // Do not discard a page if it rejected a close request.
+                if (!page.IsDisposed) return false;
+            }
+            return true;
+        }
+
+        private void ShowAdminDashboard()
+        {
+            changingAdminPage = true;
+            try
+            {
+                if (!CloseAdminMdiPages()) return;
+                currentAdminPage = null;
+                if (adminMdiClient != null) adminMdiClient.Visible = false;
+                SetDashboardContentVisible(true);
+                RefreshDashboard(true);
+            }
+            finally { changingAdminPage = false; }
+        }
+
+        private void ShowAdminPage(Form page)
+        {
+            if (page == null) return;
+            if (!CurrentUserSession.RequireAdmin(this))
+            {
+                page.Dispose();
+                return;
+            }
+            changingAdminPage = true;
+            try
+            {
+                if (!CloseAdminMdiPages())
+                {
+                    page.Dispose();
+                    return;
+                }
+                currentAdminPage = null;
+                SetDashboardContentVisible(false);
+                ArrangeAdminMdi();
+                adminMdiClient.Visible = true;
+                adminMdiClient.BringToFront();
+
+                // Dynamic tables/managers need an in-page title because MDI
+                // pages are borderless; existing designer pages have headers.
+                if (page.GetType() == typeof(Form))
+                {
+                    Panel heading = new Panel
+                    {
+                        Dock = DockStyle.Top, Height = 59,
+                        BackColor = Color.FromArgb(76, 61, 135)
+                    };
+                    heading.Controls.Add(new Label
+                    {
+                        Text = page.Text, Dock = DockStyle.Fill,
+                        ForeColor = Color.White, Font = new Font("Arial", 16F, FontStyle.Bold),
+                        Padding = new Padding(17, 0, 0, 0),
+                        TextAlign = ContentAlignment.MiddleLeft
+                    });
+                    page.Controls.Add(heading);
+                    heading.BringToFront();
+                }
+
+                page.MdiParent = this;
+                page.FormBorderStyle = FormBorderStyle.None;
+                page.ControlBox = false;
+                page.MinimumSize = Size.Empty;
+                page.StartPosition = FormStartPosition.Manual;
+                page.FormClosed += (s, e) =>
+                {
+                    if (!changingAdminPage && !IsDisposed && ReferenceEquals(currentAdminPage, page))
+                        ShowAdminDashboard();
+                };
+                currentAdminPage = page;
+                page.Show();
+                page.WindowState = FormWindowState.Maximized;
+                page.BringToFront();
+            }
+            catch (Exception ex)
+            {
+                page.Dispose();
+                if (adminMdiClient != null) adminMdiClient.Visible = false;
+                SetDashboardContentVisible(true);
+                ShowAdminError(ex);
+            }
+            finally { changingAdminPage = false; }
         }
 
         private void RefreshDashboard(bool showError)
@@ -90,12 +262,12 @@ namespace UI
                     if (previous != null)
                         selectedId = Convert.ToInt32(previous["ReservationId"]);
                 }
-                DataTable table = reservationOverview.GetReservations(txtAdminSearch.Text.Trim());
+                DataTable table = reservationOverview.GetReservations(txtAdminSearch.Text.Trim(), includeInactiveGuests: true);
                 dgvAdminReservations.DataSource = table;
                 string[] columns = {
                     "ReservationId", "GuestName", "ContactNumber", "Email", "RoomNumbers",
                     "RoomCount", "BedCount", "NumberOfGuests", "Adults", "Children",
-                    "CheckInDate", "CheckOutDate", "IdVerified", "DepositStatus",
+                    "CheckInDisplay", "CheckOutDisplay", "IdVerified", "DepositStatus",
                     "ReservationStatus"
                 };
                 foreach (DataGridViewColumn column in dgvAdminReservations.Columns)
@@ -107,8 +279,8 @@ namespace UI
                 SetAdminHeader("RoomCount", "Room qty");
                 SetAdminHeader("NumberOfGuests", "Guests");
                 SetAdminHeader("BedCount", "Beds");
-                SetAdminHeader("CheckInDate", "Check-in");
-                SetAdminHeader("CheckOutDate", "Check-out");
+                SetAdminHeader("CheckInDisplay", "Check-in");
+                SetAdminHeader("CheckOutDisplay", "Check-out");
                 SetAdminHeader("IdVerified", "ID checked");
                 SetAdminHeader("DepositStatus", "Deposit");
                 SetAdminHeader("ReservationStatus", "Status");
@@ -122,8 +294,8 @@ namespace UI
                 SetAdminColumn("ContactNumber", 115, 100);
                 SetAdminColumn("Email", 135, 120);
                 SetAdminColumn("RoomNumbers", 110, 95);
-                SetAdminColumn("CheckInDate", 98, 92);
-                SetAdminColumn("CheckOutDate", 98, 92);
+                SetAdminColumn("CheckInDisplay", 125, 118);
+                SetAdminColumn("CheckOutDisplay", 125, 118);
                 SetAdminColumn("ReservationStatus", 100, 88);
                 if (selectedId > 0)
                 {
@@ -217,8 +389,8 @@ namespace UI
 
         private void ShowAvailability()
         {
-            using(Form form=CreateDialog("Room Availability",1050,680))
             {
+                Form form=CreateDialog("Room Availability",1050,680);
                 DateTimePicker date=new DateTimePicker{Dock=DockStyle.Top,Format=DateTimePickerFormat.Long,Height=37};
                 DataGridView grid=CreateGrid();
                 Button refresh=CreateActionButton("Refresh Date");
@@ -229,7 +401,7 @@ namespace UI
                 refresh.Click+=(s,e)=>{try{load();}catch(Exception ex){ShowAdminError(ex);}};
                 form.Controls.Add(grid);form.Controls.Add(actions);form.Controls.Add(date);
                 try{load();}catch(Exception ex){ShowAdminError(ex);}
-                form.ShowDialog(this);
+                ShowAdminPage(form);
             }
         }
 
@@ -316,7 +488,7 @@ namespace UI
             refresh.Click += (s, e) => load();
             close.Click += (s, e) => form.Close();
             load();
-            form.ShowDialog(this);
+            ShowAdminPage(form);
         }
 
         private void ShowUserManager()
@@ -374,7 +546,7 @@ namespace UI
             refresh.Click += (s, e) => load();
             close.Click += (s, e) => form.Close();
             load();
-            form.ShowDialog(this);
+            ShowAdminPage(form);
         }
 
         private RoomEditorData ShowRoomEditor(RoomEditorData existing)
@@ -391,7 +563,8 @@ namespace UI
             AddEditorControl(table,1,"Room Type:",type);
             NumericUpDown rate = AddEditorMoney(table, 2, "Room Rate:", existing == null ? 0m : existing.Rate);
             NumericUpDown capacity = AddEditorNumber(table, 3, "Capacity:", existing == null ? 2 : existing.Capacity);
-            NumericUpDown fee = AddEditorMoney(table, 4, "Reservation Fee:", existing == null ? 0m : existing.ReservationFee);
+            NumericUpDown fee = AddEditorMoney(table, 4, "Reservation Fee (fixed):", ReservationDetailsService.FixedReservationFee);
+            fee.Enabled = false;
             ComboBox status = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Arial", 11F) };
             status.Items.AddRange(new object[] { "Available", "Maintenance", "Unavailable" });
             status.SelectedItem = existing == null ? "Available" : existing.Status;
@@ -506,7 +679,7 @@ namespace UI
             if(title.StartsWith("Reservation Records",StringComparison.Ordinal))
             {
                 string[] keep={"ReservationId","GuestName","RoomNumber","RoomCount",
-                    "NumberOfGuests","CheckInDate","CheckOutDate","ReservationStatus",
+                    "NumberOfGuests","CheckInDisplay","CheckOutDisplay","ReservationStatus",
                     "ReservationFeeAmount","ReservationFeeStatus"};
                 foreach(DataGridViewColumn column in grid.Columns)
                     column.Visible=Array.IndexOf(keep,column.Name)>=0;
@@ -517,7 +690,7 @@ namespace UI
             Button close = CreateActionButton("Close");
             actions.Controls.Add(close); close.Click += (s, e) => form.Close();
             form.Controls.Add(grid); form.Controls.Add(actions);
-            form.ShowDialog(this);
+            ShowAdminPage(form);
         }
 
         private static Form CreateDialog(string title, int width, int height)

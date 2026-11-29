@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Windows.Forms;
 
 namespace UI
@@ -7,7 +7,7 @@ namespace UI
     {
         private System.ComponentModel.IContainer components = null;
         private Button btnLogin;
-        private Button btnExit;
+        private Button btnBrowseGuestRooms;
         private CheckBox chkShowPassword;
         private Splitter splitter1;
         private Label label1;
@@ -31,7 +31,7 @@ namespace UI
         private void InitializeComponent()
         {
             this.btnLogin=new Button();
-            this.btnExit=new Button();
+            this.btnBrowseGuestRooms=new Button();
             this.chkShowPassword=new CheckBox();
             this.splitter1=new Splitter();
             this.label1=new Label();
@@ -137,21 +137,25 @@ namespace UI
             this.btnLogin.ForeColor=Color.Black;
             this.btnLogin.Font=new Font("Arial",14F,FontStyle.Bold);
             this.btnLogin.Location=new Point(843,703);
-            this.btnLogin.Size=new Size(350,51);
+            this.btnLogin.Size=new Size(670,51);
             this.btnLogin.Text="Login";
             this.btnLogin.Name="btnLogin";
             this.btnLogin.UseVisualStyleBackColor=false;
             this.btnLogin.TabIndex=3;
             this.btnLogin.Click += new System.EventHandler(this.btnLogin_Click);
 
-            this.btnExit.BackColor=Color.FromArgb(224,224,224);
-            this.btnExit.Font=new Font("Arial",13F,FontStyle.Bold);
-            this.btnExit.Location=new Point(1210,703);
-            this.btnExit.Size=new Size(303,51);
-            this.btnExit.Name="btnExit";
-            this.btnExit.Text="Exit";
-            this.btnExit.UseVisualStyleBackColor=false;
-            this.btnExit.TabIndex=4;
+            // Guest reservation is a Designer control and appears without running the app.
+            this.btnBrowseGuestRooms.Name = "btnBrowseGuestRooms";
+            this.btnBrowseGuestRooms.Text = "Back to Browse Rooms && Reservations";
+            this.btnBrowseGuestRooms.Font = new Font("Arial", 13F, FontStyle.Bold);
+            this.btnBrowseGuestRooms.ForeColor = Color.FromArgb(73, 49, 130);
+            this.btnBrowseGuestRooms.BackColor = Color.White;
+            this.btnBrowseGuestRooms.FlatStyle = FlatStyle.Flat;
+            this.btnBrowseGuestRooms.UseVisualStyleBackColor = false;
+            this.btnBrowseGuestRooms.TabIndex = 4;
+            this.btnBrowseGuestRooms.Location = new Point(843, 857);
+            this.btnBrowseGuestRooms.Size = new Size(670, 57);
+            this.btnBrowseGuestRooms.Click += new System.EventHandler(this.btnBrowseGuestRooms_Click);
 
             this.lblHelpful.Font=new Font("Arial",10F);
             this.lblHelpful.ForeColor=Color.FromArgb(99,95,108);
@@ -160,7 +164,7 @@ namespace UI
             this.lblHelpful.Text="Authorized hotel staff only. Your access level is determined by your account.";
             this.lblHelpful.Name="lblHelpful";
 
-            this.AutoScaleMode=AutoScaleMode.Font;
+            this.AutoScaleMode=AutoScaleMode.None;
             this.BackColor=Color.FromArgb(239,237,245);
             this.ClientSize=new Size(1920,1040);
             this.StartPosition=FormStartPosition.CenterScreen;
@@ -179,11 +183,11 @@ namespace UI
             this.Controls.Add(this.txtPassword);
             this.Controls.Add(this.chkShowPassword);
             this.Controls.Add(this.btnLogin);
-            this.Controls.Add(this.btnExit);
+            this.Controls.Add(this.btnBrowseGuestRooms);
             this.Controls.Add(this.lblHelpful);
             this.Controls.Add(this.splitter1);
             this.AcceptButton=this.btnLogin;
-            this.CancelButton=this.btnExit;
+            this.CancelButton=this.btnBrowseGuestRooms;
             ((System.ComponentModel.ISupportInitialize)(this.pictureLogo)).EndInit();
             this.ResumeLayout(false);
             this.PerformLayout();

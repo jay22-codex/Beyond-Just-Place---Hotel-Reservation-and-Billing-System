@@ -58,6 +58,7 @@ namespace UI
             this.txtAmountReceived = new System.Windows.Forms.TextBox();
             this.lblChange = new System.Windows.Forms.Label();
             this.lblChangeOutput = new System.Windows.Forms.Label();
+            this.btnVerifyFee = new System.Windows.Forms.Button();
             this.btnConfirmPayment = new System.Windows.Forms.Button();
             this.btnCancel = new System.Windows.Forms.Button();
 
@@ -142,7 +143,7 @@ namespace UI
             this.lblBillingNotice.Font = new System.Drawing.Font("Arial", 9.5F, System.Drawing.FontStyle.Regular);
             this.lblBillingNotice.AutoSize = false;
             this.lblBillingNotice.AutoEllipsis = true;
-            this.lblBillingNotice.Text = "Search a checked-in guest or open from Check-Out.";
+            this.lblBillingNotice.Text = "Search guest name or booking ID (e.g. #10003).";
 
             // lblReservationID
             this.lblReservationID.Name = "lblReservationID";
@@ -422,7 +423,7 @@ namespace UI
             this.label10.Font = new System.Drawing.Font("Arial", 14F, System.Drawing.FontStyle.Bold);
             this.label10.AutoSize = false;
             this.label10.AutoEllipsis = true;
-            this.label10.Text = "Total Bill:";
+            this.label10.Text = "Balance Due:";
 
             // lblTotalBill
             this.lblTotalBill.Name = "lblTotalBill";
@@ -507,6 +508,17 @@ namespace UI
             this.lblChangeOutput.Text = "PHP 0.00";
             this.lblChangeOutput.Anchor = (System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right);
 
+            // btnVerifyFee
+            this.btnVerifyFee.Name = "btnVerifyFee";
+            this.btnVerifyFee.Location = new System.Drawing.Point(32, 115);
+            this.btnVerifyFee.Size = new System.Drawing.Size(260, 51);
+            this.btnVerifyFee.Font = new System.Drawing.Font("Arial", 11F, System.Drawing.FontStyle.Bold);
+            this.btnVerifyFee.BackColor = System.Drawing.Color.FromArgb(224,224,224);
+            this.btnVerifyFee.UseVisualStyleBackColor = false;
+            this.btnVerifyFee.Text = "Verify / Record Reservation Fee";
+            this.btnVerifyFee.Enabled = false;
+            this.btnVerifyFee.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
+
             // btnConfirmPayment
             this.btnConfirmPayment.Name = "btnConfirmPayment";
             this.btnConfirmPayment.Location = new System.Drawing.Point(1116, 115);
@@ -571,6 +583,7 @@ namespace UI
             this.groupBox4.Controls.Add(this.txtAmountReceived);
             this.groupBox4.Controls.Add(this.lblChange);
             this.groupBox4.Controls.Add(this.lblChangeOutput);
+            this.groupBox4.Controls.Add(this.btnVerifyFee);
             this.groupBox4.Controls.Add(this.btnConfirmPayment);
             this.groupBox4.Controls.Add(this.btnCancel);
 
@@ -646,6 +659,7 @@ namespace UI
         private System.Windows.Forms.TextBox txtAmountReceived;
         private System.Windows.Forms.Label lblChange;
         private System.Windows.Forms.Label lblChangeOutput;
+        private System.Windows.Forms.Button btnVerifyFee;
         private System.Windows.Forms.Button btnConfirmPayment;
         private System.Windows.Forms.Button btnCancel;
     }

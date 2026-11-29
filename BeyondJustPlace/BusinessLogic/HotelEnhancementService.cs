@@ -15,7 +15,7 @@ namespace BusinessLogic
         {
             using (SqlConnection c = new SqlConnection(connectionString))
             using (SqlCommand cmd = new SqlCommand(
-                "SELECT RoomTypeId, TypeName, Rate, Capacity, BedCount, SizeSqm, ReservationFee, Description, IsActive " +
+                "SELECT RoomTypeId, TypeName, Rate, Capacity, BedCount, SizeSqm, ReservationFee, Description, Amenities, IsActive " +
                 "FROM dbo.RoomTypes WHERE @include=1 OR IsActive=1 ORDER BY TypeName", c))
             {
                 cmd.Parameters.Add("@include", SqlDbType.Bit).Value = includeInactive;
@@ -24,12 +24,14 @@ namespace BusinessLogic
         }
 
         public void SaveRoomType(int id, string name, decimal rate, int capacity,
-            int beds, int sizeSqm, decimal fee, string description, bool active)
+            int beds, int sizeSqm, decimal fee, string description, bool active, string amenities = "")
         {
+            fee = ReservationDetailsService.FixedReservationFee;
             name = (name ?? "").Trim();
             description = (description ?? "").Trim();
+            amenities = (amenities ?? "").Trim();
             if (name.Length == 0 || name.Length > 100 || rate < 0 || capacity < 1 ||
-                beds < 1 || beds > capacity || sizeSqm < 1 || fee < 0 || description.Length > 500)
+                beds < 1 || beds > capacity || sizeSqm < 1 || fee < 0 || description.Length > 500 || amenities.Length > 1000)
                 throw new InvalidOperationException("Room type needs a name, valid rate, beds, capacity, size and description.");
             if (description.Length == 0)
                 throw new InvalidOperationException("Provide a short room description.");
@@ -50,6 +52,20 @@ namespace BusinessLogic
                                 if (string.IsNullOrWhiteSpace(oldName)) throw new InvalidOperationException("Room type not found.");
                             }
                         }
+                        if (id > 0 && !active)
+                        {
+                            using(SqlCommand busy=new SqlCommand(@"
+SELECT COUNT(*) FROM dbo.Reservations r WITH (UPDLOCK,HOLDLOCK)
+WHERE r.ReservationStatus IN (N'Pending',N'Confirmed',N'Checked In')
+AND (r.CheckOutDate>=CONVERT(date,SYSDATETIME()) OR r.ReservationStatus=N'Checked In')
+AND EXISTS(SELECT 1 FROM dbo.ReservationRooms rr JOIN dbo.Rooms rm ON rm.RoomId=rr.RoomId
+           WHERE rr.ReservationId=r.ReservationId AND rm.RoomType=@type)",c,tx))
+                            {
+                                busy.Parameters.Add("@type",SqlDbType.NVarChar,100).Value=oldName;
+                                if(Convert.ToInt32(busy.ExecuteScalar())>0)
+                                    throw new InvalidOperationException("This room type has current or future bookings. It cannot be deactivated yet.");
+                            }
+                        }
                         using (SqlCommand duplicate = new SqlCommand(
                             "SELECT COUNT(*) FROM dbo.RoomTypes WHERE TypeName=@name AND RoomTypeId<>@id", c, tx))
                         {
@@ -59,8 +75,8 @@ namespace BusinessLogic
                                 throw new InvalidOperationException("This room type already exists.");
                         }
                         string sql = id > 0
-                            ? "UPDATE dbo.RoomTypes SET TypeName=@name, Rate=@rate,Capacity=@capacity,BedCount=@beds,SizeSqm=@size,ReservationFee=@fee,Description=@description,IsActive=@active WHERE RoomTypeId=@id"
-                            : "INSERT INTO dbo.RoomTypes(TypeName,Rate,Capacity,BedCount,SizeSqm,ReservationFee,Description,IsActive) VALUES(@name,@rate,@capacity,@beds,@size,@fee,@description,@active)";
+                            ? "UPDATE dbo.RoomTypes SET TypeName=@name, Rate=@rate,Capacity=@capacity,BedCount=@beds,SizeSqm=@size,ReservationFee=@fee,Description=@description,Amenities=@amenities,IsActive=@active WHERE RoomTypeId=@id"
+                            : "INSERT INTO dbo.RoomTypes(TypeName,Rate,Capacity,BedCount,SizeSqm,ReservationFee,Description,Amenities,IsActive) VALUES(@name,@rate,@capacity,@beds,@size,@fee,@description,@amenities,@active)";
                         using (SqlCommand cmd = new SqlCommand(sql, c, tx))
                         {
                             cmd.Parameters.Add("@id", SqlDbType.Int).Value = id;
@@ -71,6 +87,7 @@ namespace BusinessLogic
                             cmd.Parameters.Add("@beds", SqlDbType.Int).Value = beds;
                             cmd.Parameters.Add("@size", SqlDbType.Int).Value = sizeSqm;
                             cmd.Parameters.Add("@description", SqlDbType.NVarChar, 500).Value = description;
+                            cmd.Parameters.Add("@amenities", SqlDbType.NVarChar, 1000).Value = amenities;
                             cmd.Parameters.Add("@active", SqlDbType.Bit).Value = active;
                             cmd.ExecuteNonQuery();
                         }
@@ -91,6 +108,9 @@ namespace BusinessLogic
                                 cmd.ExecuteNonQuery();
                             }
                         }
+                        AuditTrail.Record(c,tx,"Admin","Save room type","RoomTypes",id,
+                            "Room type: "+name+"; nightly rate PHP "+rate.ToString("N2")+
+                            "; capacity "+capacity+"; beds "+beds+"; active "+active);
                         tx.Commit();
                     }
                     catch { try { tx.Rollback(); } catch { } throw; }
@@ -101,12 +121,40 @@ namespace BusinessLogic
         public void SetRoomTypeActive(int id, bool active)
         {
             using (SqlConnection c = new SqlConnection(connectionString))
-            using (SqlCommand cmd = new SqlCommand("UPDATE dbo.RoomTypes SET IsActive=@active WHERE RoomTypeId=@id", c))
             {
-                cmd.Parameters.Add("@id", SqlDbType.Int).Value = id;
-                cmd.Parameters.Add("@active", SqlDbType.Bit).Value = active;
                 c.Open();
-                if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Room type not found.");
+                using(SqlTransaction tx=c.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    try
+                    {
+                        if(!active)
+                        {
+                            using(SqlCommand conflicts=new SqlCommand(@"
+SELECT COUNT(*) FROM dbo.Reservations r WITH (UPDLOCK,HOLDLOCK)
+WHERE r.ReservationStatus IN(N'Pending',N'Confirmed',N'Checked In')
+AND (r.CheckOutDate>=CONVERT(date,SYSDATETIME()) OR r.ReservationStatus=N'Checked In')
+AND EXISTS(SELECT 1 FROM dbo.ReservationRooms rr JOIN dbo.Rooms rm ON rm.RoomId=rr.RoomId
+           WHERE rr.ReservationId=r.ReservationId
+             AND rm.RoomType=(SELECT TypeName FROM dbo.RoomTypes WHERE RoomTypeId=@id))",c,tx))
+                            {
+                                conflicts.Parameters.Add("@id",SqlDbType.Int).Value=id;
+                                if(Convert.ToInt32(conflicts.ExecuteScalar())>0)
+                                    throw new InvalidOperationException("The room type has active/future reservations. Resolve them before deactivation.");
+                            }
+                        }
+                        using (SqlCommand cmd = new SqlCommand(
+                            "UPDATE dbo.RoomTypes SET IsActive=@active WHERE RoomTypeId=@id",c,tx))
+                        {
+                            cmd.Parameters.Add("@id",SqlDbType.Int).Value=id;
+                            cmd.Parameters.Add("@active",SqlDbType.Bit).Value=active;
+                            if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException("Room type not found.");
+                        }
+                        AuditTrail.Record(c,tx,"Admin",active?"Activate room type":"Deactivate room type",
+                            "RoomTypes",id,null);
+                        tx.Commit();
+                    }
+                    catch {try{tx.Rollback();}catch{}throw;}
+                }
             }
         }
 
@@ -119,7 +167,7 @@ SELECT rm.RoomNumber AS [Room Number],rm.RoomType AS [Room Type],
        CASE WHEN rm.IsActive=0 OR rt.IsActive=0 THEN N'Inactive'
             WHEN rm.RoomStatus<>N'Available' THEN rm.RoomStatus
             WHEN EXISTS(SELECT 1 FROM dbo.Reservations r WHERE r.ReservationStatus IN(N'Pending',N'Confirmed',N'Checked In')
-                     AND r.CheckInDate<=@date AND r.CheckOutDate>@date
+                     AND r.CheckInDate<=@date AND r.CheckOutDate>=@date
                      AND (EXISTS(SELECT 1 FROM dbo.ReservationRooms rr WHERE rr.ReservationId=r.ReservationId AND rr.RoomId=rm.RoomId)
                        OR (NOT EXISTS(SELECT 1 FROM dbo.ReservationRooms rr WHERE rr.ReservationId=r.ReservationId) AND r.RoomId=rm.RoomId)))
             THEN N'Reserved' ELSE N'Available' END AS [Availability],
@@ -177,16 +225,87 @@ END ELSE SELECT 0;",c))
             return added;
         }
 
-        public void SetGuestActive(int guestId, bool active)
+        public void SetGuestActive(int guestId, bool active, string changedBy = "Admin")
+        {
+            if (guestId <= 0) throw new InvalidOperationException("Select a guest first.");
+            using (SqlConnection c = new SqlConnection(connectionString))
+            {
+                c.Open();
+                using (SqlTransaction tx = c.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    try
+                    {
+                        if (!active)
+                        {
+                            using (SqlCommand check = new SqlCommand(@"
+SELECT COUNT(*) FROM dbo.Reservations WITH (UPDLOCK, HOLDLOCK)
+WHERE GuestId=@id AND ReservationStatus IN(N'Pending',N'Confirmed',N'Checked In')",c,tx))
+                            {
+                                check.Parameters.Add("@id",SqlDbType.Int).Value=guestId;
+                                if (Convert.ToInt32(check.ExecuteScalar()) > 0)
+                                    throw new InvalidOperationException(
+                                        "This guest has an active booking or is checked in. " +
+                                        "Resolve the booking or finish checkout before deactivating the guest.");
+                            }
+                        }
+                        using (SqlCommand cmd = new SqlCommand(@"
+UPDATE dbo.Guests SET IsActive=@active,
+ DeactivatedAt=CASE WHEN @active=0 THEN SYSDATETIME() ELSE DeactivatedAt END,
+ DeactivatedBy=CASE WHEN @active=0 THEN @actor ELSE DeactivatedBy END
+WHERE GuestId=@id AND IsActive<>@active",c,tx))
+                        {
+                            cmd.Parameters.Add("@id",SqlDbType.Int).Value=guestId;
+                            cmd.Parameters.Add("@active",SqlDbType.Bit).Value=active;
+                            cmd.Parameters.Add("@actor",SqlDbType.NVarChar,100).Value=(changedBy??"Admin");
+                            if (cmd.ExecuteNonQuery()!=1)
+                                throw new InvalidOperationException("Guest not found or already in the selected state.");
+                        }
+                        AuditTrail.Record(c,tx,changedBy,active?"Reactivate guest":"Deactivate guest",
+                            "Guests",guestId,"Record retained for audit and reservations.");
+                        tx.Commit();
+                    }
+                    catch { try { tx.Rollback(); } catch {} throw; }
+                }
+            }
+        }
+
+        public DataTable GetDeactivatedGuests(string keyword = "")
         {
             using (SqlConnection c = new SqlConnection(connectionString))
-            using (SqlCommand cmd = new SqlCommand("UPDATE dbo.Guests SET IsActive=@active WHERE GuestId=@id",c))
+            using (SqlCommand cmd = new SqlCommand(@"
+SELECT g.GuestId,g.GuestName,g.ContactNumber,g.Email,g.HomeAddress,
+ g.IdType,g.IdNumber,g.IdVerified,g.CreatedAt,g.IsActive,g.DeactivatedAt,g.DeactivatedBy,
+ (SELECT COUNT(*) FROM dbo.Reservations r WHERE r.GuestId=g.GuestId) AS BookingCount
+FROM dbo.Guests g
+WHERE g.IsActive=0
+  AND (@keyword=N'' OR g.GuestName LIKE @search OR g.ContactNumber LIKE @search
+       OR ISNULL(g.Email,N'') LIKE @search OR ISNULL(g.IdNumber,N'') LIKE @search)
+ORDER BY g.DeactivatedAt DESC,g.GuestId DESC",c))
             {
-                cmd.Parameters.Add("@id", SqlDbType.Int).Value=guestId;
-                cmd.Parameters.Add("@active", SqlDbType.Bit).Value=active;
-                c.Open();
-                if (cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("Guest not found.");
+                string key=(keyword??"").Trim();
+                cmd.Parameters.Add("@keyword",SqlDbType.NVarChar,255).Value=key;
+                cmd.Parameters.Add("@search",SqlDbType.NVarChar,260).Value="%"+key+"%";
+                return Fill(c,cmd);
             }
+        }
+
+        public DataTable GetDeactivatedUsers()
+        {
+            using (SqlConnection c = new SqlConnection(connectionString))
+            using (SqlCommand cmd = new SqlCommand(@"
+SELECT UserId,Username,Role,IsActive,CreatedAt,DeactivatedAt,DeactivatedBy
+FROM dbo.Users WHERE IsActive=0 ORDER BY DeactivatedAt DESC,UserId DESC",c))
+                return Fill(c,cmd);
+        }
+
+        public DataTable GetDeactivatedRooms()
+        {
+            using (SqlConnection c = new SqlConnection(connectionString))
+            using (SqlCommand cmd = new SqlCommand(@"
+SELECT RoomId,RoomNumber,RoomType,RoomCapacity,BedCount,SizeSqm,RoomRate,
+ ReservationFee,Description,RoomStatus,IsActive,CreatedAt,DeactivatedAt,DeactivatedBy
+FROM dbo.Rooms WHERE IsActive=0 ORDER BY DeactivatedAt DESC,RoomNumber",c))
+                return Fill(c,cmd);
         }
 
         public void SaveGuestIdentity(int guestId, string idNumber, bool idVerified)
@@ -205,13 +324,49 @@ END ELSE SELECT 0;",c))
             }
         }
 
+        public void VerifyReservationIdentity(int reservationId, string presentedId, string verifiedBy)
+        {
+            presentedId=(presentedId??"").Trim();
+            if (presentedId.Length<3 || presentedId.Length>100 ||
+                string.IsNullOrWhiteSpace(verifiedBy))
+                throw new InvalidOperationException("Enter the original physical ID number and the verifying staff account.");
+            using(SqlConnection c=new SqlConnection(connectionString))
+            {
+                c.Open();
+                using(SqlTransaction tx=c.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    try
+                    {
+                        using(SqlCommand cmd=new SqlCommand(@"
+UPDATE r SET IdentityChecked=1,IdentityVerifiedAt=SYSDATETIME(),IdentityVerifiedBy=@staff
+FROM dbo.Reservations r JOIN dbo.Guests g ON g.GuestId=r.GuestId
+WHERE r.ReservationId=@id AND r.ReservationStatus=N'Confirmed' AND g.IsActive=1
+  AND NULLIF(LTRIM(RTRIM(g.IdNumber)),N'') IS NOT NULL
+  AND g.IdNumber=@presented",c,tx))
+                        {
+                            cmd.Parameters.Add("@id",SqlDbType.Int).Value=reservationId;
+                            cmd.Parameters.Add("@staff",SqlDbType.NVarChar,100).Value=verifiedBy.Trim();
+                            cmd.Parameters.Add("@presented",SqlDbType.NVarChar,100).Value=presentedId;
+                            if(cmd.ExecuteNonQuery()!=1)
+                                throw new InvalidOperationException("ID mismatch or reservation is not Confirmed. Do not issue room keys.");
+                        }
+                        AuditTrail.Record(c,tx,verifiedBy,"Physical ID verified","Reservations",reservationId,
+                            "Original ID checked for this booking; ID value omitted from audit history.");
+                        tx.Commit();
+                    }
+                    catch {try{tx.Rollback();}catch{}throw;}
+                }
+            }
+        }
+
         public DataTable GetReservationDetails(int reservationId)
         {
             using (SqlConnection c = new SqlConnection(connectionString))
             using (SqlCommand cmd = new SqlCommand(@"
 SELECT r.ReservationId, r.GuestId, g.GuestName,g.ContactNumber,g.Email,g.HomeAddress,g.IdType,g.IdNumber,g.IdVerified,
- r.CheckInDate,r.CheckOutDate,r.NumberOfGuests,r.Adults,r.Children,r.RoomCount,r.SpecialRequest,r.ReservationStatus,
- r.IdentityChecked,r.KeysIssued,r.ReservationFeeAmount,r.ReservationFeeStatus,r.ReservationFeeReference,
+ r.CheckInDate,r.CheckOutDate,r.CheckInTime,r.CheckOutTime,r.NumberOfGuests,r.Adults,r.Children,r.RoomCount,r.SpecialRequest,r.ReservationStatus,
+ r.IdentityChecked,r.IdentityVerifiedAt,r.IdentityVerifiedBy,r.KeysIssued,
+ r.ReservationFeeAmount,r.ReservationFeeStatus,r.ReservationFeeReference,
  COALESCE(STUFF((SELECT N', '+rrm.RoomNumber+N' ('+rrm.RoomType+N')'
   FROM dbo.ReservationRooms rrr INNER JOIN dbo.Rooms rrm ON rrm.RoomId=rrr.RoomId
   WHERE rrr.ReservationId=r.ReservationId FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,N''),rm.RoomNumber) AS Rooms
@@ -233,7 +388,7 @@ WHERE r.ReservationId=@id",c))
             using (SqlCommand cmd = new SqlCommand(@"
 UPDATE r SET IdentityChecked=1,KeysIssued=1
 FROM dbo.Reservations r JOIN dbo.Guests g ON g.GuestId=r.GuestId
-WHERE r.ReservationId=@id AND r.ReservationStatus='Checked In' AND g.IdVerified=1",c))
+WHERE r.ReservationId=@id AND r.ReservationStatus='Checked In' AND r.IdentityChecked=1",c))
             {
                 cmd.Parameters.Add("@id",SqlDbType.Int).Value=reservationId;
                 c.Open();
@@ -249,13 +404,96 @@ WHERE r.ReservationId=@id AND r.ReservationStatus='Checked In' AND g.IdVerified=
             using(SqlCommand cmd=new SqlCommand(@"
 UPDATE dbo.Reservations SET ReservationStatus=@status
 WHERE ReservationId=@id AND ReservationStatus IN(N'Pending',N'Confirmed')
-AND (@status<>N'Confirmed' OR ISNULL(ReservationFeeAmount,0)=0 OR ReservationFeeStatus=N'Paid')
-AND (@status<>N'Cancelled' OR ReservationFeeStatus<>N'Paid')",c))
+AND (@status<>N'Confirmed' OR ReservationStatus=N'Pending')
+AND (@status<>N'Cancelled' OR ISNULL(ReservationFeeStatus,N'Unpaid') NOT IN (N'Paid',N'Awaiting Verification'))",c))
             {
                 cmd.Parameters.Add("@id",SqlDbType.Int).Value=id;
                 cmd.Parameters.Add("@status",SqlDbType.NVarChar,30).Value=status;
                 c.Open();
-                if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException("Cannot change reservation status. For Confirmed, paid deposits must be verified first.");
+                if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException(
+                    "Reservation status could not be updated. Refresh and review the current booking status.");
+            }
+        }
+
+        // A manually verified refund is a financial RECORD, not an actual transfer.
+        // Staff must send/confirm the refund outside this application first.
+        public void RecordVerifiedDepositRefundAndCancel(int reservationId,
+            string reason, string refundReference, string actor)
+        {
+            reason=(reason??"").Trim();
+            refundReference=(refundReference??"").Trim();
+            if(reason.Length<10 || reason.Length>500)
+                throw new InvalidOperationException("Enter a refund reason (10 to 500 characters).");
+            if(refundReference.Length>100)
+                throw new InvalidOperationException("Refund reference is too long.");
+            if(string.IsNullOrWhiteSpace(actor))
+                throw new InvalidOperationException("The Front Desk employee must be logged in.");
+            using(SqlConnection c=new SqlConnection(connectionString))
+            {
+                c.Open();
+                using(SqlTransaction tx=c.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    try
+                    {
+                        decimal amount;
+                        string method;
+                        using(SqlCommand read=new SqlCommand(@"
+SELECT ReservationFeeAmount,ReservationFeePaymentMethod
+FROM dbo.Reservations WITH (UPDLOCK,HOLDLOCK)
+WHERE ReservationId=@id AND ReservationStatus IN(N'Pending',N'Confirmed')
+  AND ReservationFeeStatus=N'Paid'
+  AND NOT EXISTS(SELECT 1 FROM dbo.Refunds rf WHERE rf.ReservationId=@id)",c,tx))
+                        {
+                            read.Parameters.Add("@id",SqlDbType.Int).Value=reservationId;
+                            using(SqlDataReader reader=read.ExecuteReader())
+                            {
+                                if(!reader.Read())
+                                    throw new InvalidOperationException(
+                                        "Only a Pending/Confirmed reservation with a paid, non-refunded deposit can be refunded.");
+                                amount=Convert.ToDecimal(reader[0]);
+                                method=Convert.ToString(reader[1]);
+                            }
+                        }
+                        if(amount<=0m)
+                            throw new InvalidOperationException("No paid deposit is available to refund.");
+                        if(method=="GCash" && refundReference.Length<6)
+                            throw new InvalidOperationException("Enter the actual GCash refund transaction reference.");
+                        using(SqlCommand cmd=new SqlCommand(@"
+INSERT INTO dbo.Refunds(ReservationId,RefundAmount,RefundMethod,RefundReference,Reason,ProcessedBy)
+VALUES(@id,@amount,@method,@reference,@reason,@actor)",c,tx))
+                        {
+                            cmd.Parameters.Add("@id",SqlDbType.Int).Value=reservationId;
+                            SqlParameter value=cmd.Parameters.Add("@amount",SqlDbType.Decimal);
+                            value.Precision=18;value.Scale=2;value.Value=amount;
+                            cmd.Parameters.Add("@method",SqlDbType.NVarChar,30).Value=method;
+                            cmd.Parameters.Add("@reference",SqlDbType.NVarChar,100).Value=
+                                refundReference.Length==0?(object)DBNull.Value:refundReference;
+                            cmd.Parameters.Add("@reason",SqlDbType.NVarChar,500).Value=reason;
+                            cmd.Parameters.Add("@actor",SqlDbType.NVarChar,100).Value=actor.Trim();
+                            cmd.ExecuteNonQuery();
+                        }
+                        using(SqlCommand update=new SqlCommand(@"
+UPDATE dbo.Reservations SET ReservationStatus=N'Cancelled',
+ ReservationFeeStatus=N'Refunded',RefundedAt=SYSDATETIME(),RefundedBy=@actor,
+ RefundReason=@reason,RefundReference=@reference
+WHERE ReservationId=@id AND ReservationStatus IN(N'Pending',N'Confirmed')
+ AND ReservationFeeStatus=N'Paid'",c,tx))
+                        {
+                            update.Parameters.Add("@id",SqlDbType.Int).Value=reservationId;
+                            update.Parameters.Add("@actor",SqlDbType.NVarChar,100).Value=actor.Trim();
+                            update.Parameters.Add("@reason",SqlDbType.NVarChar,500).Value=reason;
+                            update.Parameters.Add("@reference",SqlDbType.NVarChar,100).Value=
+                                refundReference.Length==0?(object)DBNull.Value:refundReference;
+                            if(update.ExecuteNonQuery()!=1)
+                                throw new InvalidOperationException("Reservation status changed during refund.");
+                        }
+                        AuditTrail.Record(c,tx,actor,"Record verified refund and cancel",
+                            "Reservations",reservationId,"PHP "+amount.ToString("N2")+
+                            "; "+method+"; Reason: "+reason);
+                        tx.Commit();
+                    }
+                    catch {try{tx.Rollback();}catch{}throw;}
+                }
             }
         }
 
@@ -293,6 +531,58 @@ WHERE ReservationId=@id AND ReservationStatus=N'Pending' AND ISNULL(ReservationF
                 try{if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException("Reservation is not pending or fee was already paid.");}
                 catch(SqlException ex) when(ex.Number==2601 || ex.Number==2627)
                 {throw new InvalidOperationException("This GCash reference number was already used. Verify the transaction.");}
+            }
+        }
+
+        public void VerifyCheckedInReservationFee(int reservationId, decimal expectedAmount,
+            string expectedStatus, string method, string reference, string actor)
+        {
+            reference = (reference ?? "").Trim();
+            if (expectedAmount <= 0m || (expectedStatus != "Unpaid" && expectedStatus != "Awaiting Verification") ||
+                (method != "Cash" && method != "GCash" && method != "Card"))
+                throw new InvalidOperationException("Select an outstanding reservation fee and a valid payment method.");
+            if (method == "GCash" && (reference.Length < 6 || reference.Length > 100 ||
+                !System.Text.RegularExpressions.Regex.IsMatch(reference, @"^[a-zA-Z0-9-]+$")))
+                throw new InvalidOperationException("Enter a valid verified GCash reference.");
+            using (SqlConnection c = new SqlConnection(connectionString))
+            {
+                c.Open();
+                using (SqlTransaction tx = c.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    if (method == "GCash")
+                    {
+                        using (SqlCommand used = new SqlCommand("SELECT COUNT(*) FROM dbo.Payments WHERE PaymentReference=@ref", c, tx))
+                        {
+                            used.Parameters.Add("@ref", SqlDbType.NVarChar, 100).Value = reference;
+                            if (Convert.ToInt32(used.ExecuteScalar()) > 0)
+                                throw new InvalidOperationException("This GCash reference is already used for checkout.");
+                        }
+                    }
+                    using (SqlCommand cmd = new SqlCommand(@"
+UPDATE dbo.Reservations SET ReservationFeeStatus=N'Paid',ReservationFeePaymentMethod=@method,
+ ReservationFeeReference=@reference
+WHERE ReservationId=@id AND ReservationStatus=N'Checked In'
+ AND ReservationFeeStatus=@status AND ReservationFeeAmount=@amount
+ AND (@status=N'Unpaid' OR (ReservationFeePaymentMethod=N'GCash' AND @method=N'GCash'
+      AND ReservationFeeReference=@reference))", c, tx))
+                    {
+                        cmd.Parameters.Add("@id", SqlDbType.Int).Value = reservationId;
+                        cmd.Parameters.Add("@status", SqlDbType.NVarChar, 30).Value = expectedStatus;
+                        cmd.Parameters.Add("@method", SqlDbType.NVarChar, 30).Value = method;
+                        cmd.Parameters.Add("@reference", SqlDbType.NVarChar, 100).Value = reference.Length == 0 ? (object)DBNull.Value : reference;
+                        AddDecimal(cmd, "@amount", expectedAmount);
+                        try
+                        {
+                            if (cmd.ExecuteNonQuery() != 1)
+                                throw new InvalidOperationException("Reservation fee changed or was already recorded. Search again.");
+                        }
+                        catch (SqlException ex) when (ex.Number == 2601 || ex.Number == 2627)
+                        { throw new InvalidOperationException("This GCash reference is already in use."); }
+                    }
+                    AuditTrail.Record(c, tx, actor, "Verify reservation fee in Billing", "Reservations", reservationId,
+                        "Method: " + method + "; Amount PHP " + expectedAmount.ToString("N2"));
+                    tx.Commit();
+                }
             }
         }
 
@@ -354,12 +644,18 @@ FROM dbo.ReservationServices WHERE ReservationId=@id ORDER BY ServiceId",c))
                             using(SqlCommand chk=new SqlCommand("SELECT COUNT(*) FROM dbo.Users WHERE Role=N'Admin' AND IsActive=1",c,tx))
                                 if(Convert.ToInt32(chk.ExecuteScalar())<2)throw new InvalidOperationException("At least one active Admin is required.");
                         }
-                        using(SqlCommand upd=new SqlCommand("UPDATE dbo.Users SET IsActive=@active WHERE UserId=@id",c,tx))
+                        using(SqlCommand upd=new SqlCommand(@"UPDATE dbo.Users SET IsActive=@active,
+ DeactivatedAt=CASE WHEN @active=0 THEN SYSDATETIME() ELSE DeactivatedAt END,
+ DeactivatedBy=CASE WHEN @active=0 THEN @actor ELSE DeactivatedBy END
+ WHERE UserId=@id",c,tx))
                         {
                             upd.Parameters.Add("@active",SqlDbType.Bit).Value=active;
                             upd.Parameters.Add("@id",SqlDbType.Int).Value=userId;
+                            upd.Parameters.Add("@actor",SqlDbType.NVarChar,100).Value=(actingUsername??"Admin");
                             upd.ExecuteNonQuery();
                         }
+                        AuditTrail.Record(c,tx,actingUsername,active?"Reactivate user":"Deactivate user",
+                            "Users",userId,"Account: "+username+"; role "+role);
                         tx.Commit();
                     }
                     catch{try{tx.Rollback();}catch{}throw;}
@@ -367,15 +663,55 @@ FROM dbo.ReservationServices WHERE ReservationId=@id ORDER BY ServiceId",c))
             }
         }
 
-        public void SetRoomActive(int roomId,bool active)
+        public void SetRoomActive(int roomId, bool active, string changedBy="Admin")
         {
             using(SqlConnection c=new SqlConnection(connectionString))
-            using(SqlCommand cmd=new SqlCommand("UPDATE dbo.Rooms SET IsActive=@active WHERE RoomId=@id",c))
             {
-                cmd.Parameters.Add("@active",SqlDbType.Bit).Value=active;
-                cmd.Parameters.Add("@id",SqlDbType.Int).Value=roomId;
                 c.Open();
-                if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException("Room not found.");
+                using(SqlTransaction tx=c.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    try
+                    {
+                        using(SqlCommand lockRoom=new SqlCommand(
+                            "SELECT COUNT(*) FROM dbo.Rooms WITH (UPDLOCK,HOLDLOCK) WHERE RoomId=@id",c,tx))
+                        {
+                            lockRoom.Parameters.Add("@id",SqlDbType.Int).Value=roomId;
+                            if(Convert.ToInt32(lockRoom.ExecuteScalar())==0)
+                                throw new InvalidOperationException("Room not found.");
+                        }
+                        if(!active)
+                        {
+                            using(SqlCommand check=new SqlCommand(@"
+SELECT COUNT(*) FROM dbo.Reservations r WITH (UPDLOCK,HOLDLOCK)
+WHERE r.ReservationStatus IN (N'Pending',N'Confirmed',N'Checked In')
+  AND (r.CheckOutDate>=CONVERT(date,SYSDATETIME()) OR r.ReservationStatus=N'Checked In')
+  AND (EXISTS(SELECT 1 FROM dbo.ReservationRooms rr
+              WHERE rr.ReservationId=r.ReservationId AND rr.RoomId=@room)
+       OR (r.RoomId=@room AND NOT EXISTS(
+              SELECT 1 FROM dbo.ReservationRooms rr WHERE rr.ReservationId=r.ReservationId)))",c,tx))
+                            {
+                                check.Parameters.Add("@room",SqlDbType.Int).Value=roomId;
+                                if(Convert.ToInt32(check.ExecuteScalar())>0)
+                                    throw new InvalidOperationException(
+                                        "This room has an ongoing or future reservation. Reassign or resolve the booking before deactivation.");
+                            }
+                        }
+                        using(SqlCommand cmd=new SqlCommand(@"
+UPDATE dbo.Rooms SET IsActive=@active,
+ DeactivatedAt=CASE WHEN @active=0 THEN SYSDATETIME() ELSE DeactivatedAt END,
+ DeactivatedBy=CASE WHEN @active=0 THEN @actor ELSE DeactivatedBy END
+WHERE RoomId=@id",c,tx))
+                        {
+                            cmd.Parameters.Add("@active",SqlDbType.Bit).Value=active;
+                            cmd.Parameters.Add("@id",SqlDbType.Int).Value=roomId;
+                            cmd.Parameters.Add("@actor",SqlDbType.NVarChar,100).Value=(changedBy??"Admin");
+                            if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException("Room not found.");
+                        }
+                        AuditTrail.Record(c,tx,changedBy,active?"Activate room":"Deactivate room","Rooms",roomId,null);
+                        tx.Commit();
+                    }
+                    catch {try{tx.Rollback();}catch{}throw;}
+                }
             }
         }
 
