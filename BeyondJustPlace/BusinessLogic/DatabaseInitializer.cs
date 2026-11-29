@@ -518,51 +518,6 @@ WHERE Amenities IS NULL OR LTRIM(RTRIM(Amenities))=N'';
             }
         }
 
-        private static void SeedProtectedUser(SqlConnection connection, string username, string role)
-        {
-            using (SqlCommand cmd = new SqlCommand(@"
-IF NOT EXISTS(SELECT 1 FROM dbo.Users WHERE Username=@name)
- INSERT INTO dbo.Users(Username,Password,Role,MustChangePassword)
- VALUES(@name,@hash,@role,1)", connection))
-            {
-                cmd.Parameters.Add("@name", SqlDbType.NVarChar, 50).Value = username;
-                cmd.Parameters.Add("@hash", SqlDbType.NVarChar, 300).Value =
-                    PasswordSecurity.Hash(Guid.NewGuid().ToString("N") + "-Temporary!");
-                cmd.Parameters.Add("@role", SqlDbType.NVarChar, 20).Value = role;
-                cmd.ExecuteNonQuery();
-            }
-        }
-
-        private static void FlagKnownDemoPasswords(SqlConnection connection)
-        {
-            using (SqlCommand cmd = new SqlCommand(
-                "SELECT UserId,Username,Password FROM dbo.Users WHERE Username IN(N'admin',N'frontdesk')", connection))
-            {
-                var toUpdate = new System.Collections.Generic.List<int>();
-                using (SqlDataReader reader = cmd.ExecuteReader())
-                {
-                    while (reader.Read())
-                    {
-                        string user = reader.GetString(1);
-                        string password = reader.GetString(2);
-                        string demo = user.Equals("admin", StringComparison.OrdinalIgnoreCase)
-                            ? "admin123" : "frontdesk123";
-                        if (PasswordSecurity.Verify(demo, password))
-                            toUpdate.Add(reader.GetInt32(0));
-                    }
-                }
-                foreach (int id in toUpdate)
-                {
-                    using (SqlCommand update = new SqlCommand(
-                        "UPDATE dbo.Users SET MustChangePassword=1 WHERE UserId=@id", connection))
-                    {
-                        update.Parameters.Add("@id", SqlDbType.Int).Value = id;
-                        update.ExecuteNonQuery();
-                    }
-                }
-            }
-        }
-
         private static void SeedDefaults()
         {
             using (SqlConnection connection =
@@ -570,19 +525,7 @@ IF NOT EXISTS(SELECT 1 FROM dbo.Users WHERE Username=@name)
             {
                 connection.Open();
 
-                // New installations receive random unusable temporary secrets.
-                // On the first launch the manager must choose unique passwords.
-                // Only seed on a truly empty user database. Renaming/deactivating
-                // an account must never silently recreate a privileged user.
-                using(SqlCommand existingUsers=new SqlCommand("SELECT COUNT(*) FROM dbo.Users",connection))
-                {
-                    if(Convert.ToInt32(existingUsers.ExecuteScalar())==0)
-                    {
-                        SeedProtectedUser(connection, "admin", "Admin");
-                        SeedProtectedUser(connection, "frontdesk", "FrontDesk");
-                    }
-                }
-                FlagKnownDemoPasswords(connection);
+                AccountSecurityService.EnsureStaffAccounts(connection);
 
                 using (SqlCommand countCommand = new SqlCommand(
                     "SELECT COUNT(*) FROM dbo.Rooms", connection))

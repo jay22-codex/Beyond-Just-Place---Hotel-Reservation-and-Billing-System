@@ -102,8 +102,6 @@
       <DependentUpon>GuestBookingDetailsForm.cs</DependentUpon>
     </Compile>
     <Compile Include="CurrentUserSession.cs" />
-    <Compile Include="InitialSecuritySetupForm.cs"><SubType>Form</SubType></Compile>
-    <Compile Include="InitialSecuritySetupForm.Designer.cs"><DependentUpon>InitialSecuritySetupForm.cs</DependentUpon></Compile>
     <Compile Include="PaymentUiDialogs.cs" />
     <Compile Include="RoomTypeManagerForm.cs"><SubType>Form</SubType></Compile>
     <Compile Include="RoomTypeManagerForm.Designer.cs"><DependentUpon>RoomTypeManagerForm.cs</DependentUpon></Compile>
