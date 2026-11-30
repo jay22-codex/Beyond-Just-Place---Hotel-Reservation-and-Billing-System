@@ -7,7 +7,7 @@
     <ProjectGuid>{481D6453-4576-4FA8-A5A4-05A8E46D8790}</ProjectGuid>
     <OutputType>WinExe</OutputType>
     <RootNamespace>UI</RootNamespace>
-    <AssemblyName>UI</AssemblyName>
+    <AssemblyName>BeyondJustPlace</AssemblyName>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
@@ -32,10 +32,12 @@
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
+  <PropertyGroup>
+    <ApplicationIcon>BeyondJustPlace.ico</ApplicationIcon>
+  </PropertyGroup>
   <ItemGroup>
-    <Reference Include="System">
-      <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\System.dll</HintPath>
-    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Configuration" />
     <Reference Include="System.Core" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Data.DataSetExtensions" />
@@ -73,6 +75,41 @@
     <Compile Include="FrontDeskHome.Designer.cs">
       <DependentUpon>FrontDeskHome.cs</DependentUpon>
     </Compile>
+    <Compile Include="WalkInCheckInForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="WalkInCheckInForm.Designer.cs">
+      <DependentUpon>WalkInCheckInForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="GuestBookingShared.cs" />
+    <Compile Include="GuestCustomerSession.cs" />
+    <Compile Include="GuestDepositDialog.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="GuestDepositDialog.Designer.cs"><DependentUpon>GuestDepositDialog.cs</DependentUpon></Compile>
+    <Compile Include="RoomInfoDialog.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="RoomInfoDialog.Designer.cs"><DependentUpon>RoomInfoDialog.cs</DependentUpon></Compile>
+    <Compile Include="GuestAccountForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="GuestAccountForm.Designer.cs"><DependentUpon>GuestAccountForm.cs</DependentUpon></Compile>
+    <Compile Include="GuestRoomAvailabilityForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="GuestRoomAvailabilityForm.Designer.cs">
+      <DependentUpon>GuestRoomAvailabilityForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="GuestBookingDetailsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="GuestBookingDetailsForm.Designer.cs">
+      <DependentUpon>GuestBookingDetailsForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="CurrentUserSession.cs" />
+    <Compile Include="PaymentUiDialogs.cs" />
+    <Compile Include="RoomTypeManagerForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="RoomTypeManagerForm.Designer.cs"><DependentUpon>RoomTypeManagerForm.cs</DependentUpon></Compile>
+    <Compile Include="DeactivatedRecordsForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="DeactivatedRecordsForm.Designer.cs"><DependentUpon>DeactivatedRecordsForm.cs</DependentUpon></Compile>
+    <Compile Include="GuestMaintenanceForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="GuestMaintenanceForm.Designer.cs"><DependentUpon>GuestMaintenanceForm.cs</DependentUpon></Compile>
+    <Compile Include="UiPolish.cs" />
     <Compile Include="Login.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -151,6 +188,20 @@
       <Project>{b7b02a02-6344-47a1-9c41-bef271c3c80f}</Project>
       <Name>Model</Name>
     </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="BeyondJustPlace.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="RoomImages\StandardRoom.png" />
+    <EmbeddedResource Include="RoomImages\DeluxeRoom.png" />
+    <EmbeddedResource Include="RoomImages\FamilyRoom.png" />
+    <EmbeddedResource Include="RoomImages\SuiteRoom.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="PaymentAssets\GCashQR.png" Condition="Exists('PaymentAssets\GCashQR.png')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
