@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -17,13 +17,13 @@ namespace UI
         private readonly FrontDeskOperationsService checkin = new FrontDeskOperationsService();
         private readonly List<AvailableRoomInfo> availability = new List<AvailableRoomInfo>();
         private const string AllRoomTypes = "All room types";
-        private readonly Timer availabilityDebounce = new Timer { Interval = 300 };
         private readonly List<AvailableRoomInfo> allAvailable = new List<AvailableRoomInfo>();
         private readonly List<AvailableRoomInfo> filteredPool = new List<AvailableRoomInfo>();
-        private bool loading;
+        private readonly Timer availabilityDebounce = new Timer { Interval = 300 };
         private bool loaded;
         private bool searchValid;
         private string availabilityWarning = "";
+        private bool loading;
         public WalkInCheckInForm()
         {
             InitializeComponent();

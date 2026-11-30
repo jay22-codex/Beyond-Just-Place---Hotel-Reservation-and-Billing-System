@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Configuration;
 using System.Drawing;
 using System.IO;
@@ -27,16 +27,16 @@ namespace UI
             string setting = ConfigurationManager.AppSettings["GCashQrImage"];
             if (string.IsNullOrWhiteSpace(setting)) setting = @"PaymentAssets\GCashQR.png";
             string path = Path.IsPathRooted(setting) ? setting :
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory,setting);
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, setting);
             qrConfigured = File.Exists(path);
-            if(qrConfigured)
+            if (qrConfigured)
             {
-                using (Image img=Image.FromFile(path)) qrImage.Image=new Bitmap(img);
+                using (Image img = Image.FromFile(path)) qrImage.Image = new Bitmap(img);
             }
             else
             {
-                lblCaution.Text="No authorized hotel GCash QR is configured. Ask hotel staff before attempting payment.";
-                btnSubmit.Enabled=false;
+                lblCaution.Text = "No authorized hotel GCash QR is configured. Ask hotel staff before attempting payment.";
+                btnSubmit.Enabled = false;
             }
         }
 
@@ -54,22 +54,22 @@ namespace UI
 
         private void Submit_Click(object sender, EventArgs e)
         {
-            string reference=txtReference.Text.Trim();
-            if(!qrConfigured || reference.Length<6 || reference.Length>100 ||
-                !Regex.IsMatch(reference,@"^[a-zA-Z0-9-]+$"))
+            string reference = txtReference.Text.Trim();
+            if (!qrConfigured || reference.Length < 6 || reference.Length > 100 ||
+                !Regex.IsMatch(reference, @"^[a-zA-Z0-9-]+$"))
             {
-                MessageBox.Show(this,"Enter the 6-100 character reference printed on your GCash receipt.",
-                    "Reference required",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Enter the 6-100 character reference printed on your GCash receipt.",
+                    "Reference required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            if(MessageBox.Show(this,
+            if (MessageBox.Show(this,
                 "Submit this GCash receipt reference? The hotel must independently verify the transfer " +
                 "before marking the reservation fee Paid.\n\nReference: " + reference,
-                "Submit unverified reference",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)
+                "Submit unverified reference", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
-            ReferenceNumber=reference;
-            ReferenceSubmitted=true;
-            DialogResult=DialogResult.OK;
+            ReferenceNumber = reference;
+            ReferenceSubmitted = true;
+            DialogResult = DialogResult.OK;
             Close();
         }
     }
