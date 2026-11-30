@@ -55,18 +55,6 @@ namespace UI
                 RefreshGrid();
                 ClearEditor();
             });
-            btnDemo.Click += (s, e) =>
-            {
-                if (MessageBox.Show("Create 50 clearly marked DEMO records for testing?\nThese are NOT real guests.",
-                    "School Demo Records", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                    return;
-                TryAction(() =>
-                {
-                    int n = service.CreateDemoGuestsForSchool();
-                    RefreshGrid();
-                    MessageBox.Show(n + " demo records created.", "Demo Data", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                });
-            };
             btnClose.Click += (s, e) => Close();
             Shown += (s, e) => TryAction(RefreshGrid);
             ClearEditor();

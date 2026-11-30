@@ -325,6 +325,8 @@ WHERE ReservationId=@reservation AND CustomerAccountId=@account
             paymentReference = (paymentReference ?? "").Trim();
             if (customerAccountId.HasValue && customerAccountId.Value <= 0)
                 throw new InvalidOperationException("You must sign in with a guest account.");
+            if (customerAccountId.HasValue && feePaymentMethod != "GCash")
+                throw new InvalidOperationException("Guest reservations require GCash payment and a transaction reference.");
             if (paymentReference.Length > 0 && (feePaymentMethod != "GCash" ||
                 paymentReference.Length < 6 || paymentReference.Length > 100 ||
                 !System.Text.RegularExpressions.Regex.IsMatch(paymentReference,@"^[a-zA-Z0-9-]+$")))

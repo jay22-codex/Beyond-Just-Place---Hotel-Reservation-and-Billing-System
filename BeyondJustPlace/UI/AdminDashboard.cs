@@ -48,44 +48,12 @@ namespace UI
                 if (!CurrentUserSession.RequireAdmin(this)) return;
                 ShowAdminPage(new GuestMaintenanceForm());
             };
-            btnAvailability.Click += (s,e)=>ShowAvailability();
-            btnAuditHistory.Click += (s,e) =>
-            {
-                if(!CurrentUserSession.RequireAdmin(this))return;
-                try { ShowReadOnlyTable("Audit History - Read Only",
-                    new HotelAuditAndBackupService().GetRecentAuditEvents()); }
-                catch(Exception ex){MessageBox.Show(ex.Message,"Audit History",MessageBoxButtons.OK,MessageBoxIcon.Error);}
-            };
-            btnBackupDatabase.Click += (s,e) =>
-            {
-                if(!CurrentUserSession.RequireAdmin(this))return;
-                using(SaveFileDialog dialog=new SaveFileDialog())
-                {
-                    dialog.Title="Save LocalDB Backup";
-                    dialog.Filter="SQL Server Backup (*.bak)|*.bak";
-                    dialog.FileName="BeyondJustPlace_"+DateTime.Today.ToString("yyyyMMdd")+".bak";
-                    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                    try
-                    {
-                        new HotelAuditAndBackupService().BackupDatabase(dialog.FileName,CurrentUserSession.Username);
-                        MessageBox.Show(this,"Database backup saved. Keep it in a secure location and test restoration using SQL Server Management Studio.",
-                            "Backup Created",MessageBoxButtons.OK,MessageBoxIcon.Information);
-                    }
-                    catch(Exception ex){MessageBox.Show(this,ex.Message,"Backup Failed",MessageBoxButtons.OK,MessageBoxIcon.Error);}
-                }
-            };
-            btnDeactivatedRecords.Click += (s, e) =>
-            {
-                if (!CurrentUserSession.RequireAdmin(this)) return;
-                ShowAdminPage(new DeactivatedRecordsForm());
-            };
             try { this.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             button1.Click -= ManageRooms_Click;
             button1.Click += ManageRooms_Click;
             button2.Click -= ManageUsers_Click;
             button2.Click += ManageUsers_Click;
-            button3.Text = "View Reservations (Read Only)";
             button3.Click -= ViewReservations_Click;
             button3.Click += ViewReservations_Click;
             button4.Click -= ViewBillingRecords_Click;
@@ -148,7 +116,6 @@ namespace UI
             groupBox2.Visible = visible;
             groupBox3.Visible = visible;
             groupBox4.Visible = visible;
-            groupBox5.Visible = visible;
         }
 
         private bool CloseAdminMdiPages()
@@ -215,7 +182,9 @@ namespace UI
                         TextAlign = ContentAlignment.MiddleLeft
                     });
                     page.Controls.Add(heading);
-                    heading.BringToFront();
+                    // Docking is calculated in reverse z-order. Reserve the
+                    // heading's top area before laying out the fill grid.
+                    heading.SendToBack();
                 }
 
                 page.MdiParent = this;
@@ -345,14 +314,10 @@ namespace UI
             {
                 cards[i].SetBounds(x + i * (cardWidth + gap), 88, cardWidth, 154);
                 totals[i].SetBounds(10, 45, cardWidth - 20, 87);
-                totals[i].Font = new Font("Arial", i == 3 ? 21F : 29F, FontStyle.Bold);
             }
-            groupBox5.SetBounds(x, 257, width, 117);
-            groupBox4.SetBounds(x, 386, width, Math.Max(235, ClientSize.Height - 408));
-            Button[] buttons = {button1, button2, button3, button4};
-            int buttonWidth = Math.Max(115, (width - 65) / 4);
-            for (int i = 0; i < buttons.Length; i++)
-                buttons[i].SetBounds(16 + i * (buttonWidth + 11), 34, buttonWidth, 60);
+            // The four former Quick Links are permanent Designer sidebar controls.
+            // Give the reservation list the space previously occupied by Quick Links.
+            groupBox4.SetBounds(x, 257, width, Math.Max(235, ClientSize.Height - 279));
             txtAdminSearch.SetBounds(110, 35, Math.Max(200, width - 295), 27);
             btnAdminSearch.SetBounds(width - 170, 31, 146, 32);
             dgvAdminReservations.SetBounds(16, 73, width - 32,
@@ -387,24 +352,6 @@ namespace UI
             ShowReadOnlyTable("Reservation Records - Read Only", adminService.GetReservations());
         }
 
-        private void ShowAvailability()
-        {
-            {
-                Form form=CreateDialog("Room Availability",1050,680);
-                DateTimePicker date=new DateTimePicker{Dock=DockStyle.Top,Format=DateTimePickerFormat.Long,Height=37};
-                DataGridView grid=CreateGrid();
-                Button refresh=CreateActionButton("Refresh Date");
-                FlowLayoutPanel actions=CreateActionBar();
-                actions.Controls.Add(refresh);
-                Action load=()=>{grid.DataSource=new HotelEnhancementService().GetAvailabilityForDate(date.Value);};
-                date.ValueChanged+=(s,e)=>{try{load();}catch(Exception ex){ShowAdminError(ex);}};
-                refresh.Click+=(s,e)=>{try{load();}catch(Exception ex){ShowAdminError(ex);}};
-                form.Controls.Add(grid);form.Controls.Add(actions);form.Controls.Add(date);
-                try{load();}catch(Exception ex){ShowAdminError(ex);}
-                ShowAdminPage(form);
-            }
-        }
-
         private void ShowRoomManager()
         {
             if (!CurrentUserSession.RequireAdmin(this)) return;
@@ -426,7 +373,18 @@ namespace UI
             Action load = () => {grid.DataSource = adminService.GetRooms();
                 if(grid.Columns.Contains("RoomId"))grid.Columns["RoomId"].Visible=false;
                 if(grid.Columns.Contains("Description"))grid.Columns["Description"].Visible=false;
-                if(grid.Columns.Contains("SizeSqm"))grid.Columns["SizeSqm"].Visible=false;};
+                if(grid.Columns.Contains("SizeSqm"))grid.Columns["SizeSqm"].Visible=false;
+                SetGridHeader(grid, "RoomNumber", "Room No.");
+                SetGridHeader(grid, "RoomType", "Room Type");
+                SetGridHeader(grid, "RoomRate", "Rate (PHP)");
+                SetGridHeader(grid, "RoomCapacity", "Capacity");
+                SetGridHeader(grid, "BedCount", "Beds");
+                SetGridHeader(grid, "IsActive", "Active");
+                SetGridHeader(grid, "ReservationFee", "Reservation Fee (PHP)");
+                SetGridHeader(grid, "RoomStatus", "Status");
+                if (grid.Columns.Contains("RoomRate")) grid.Columns["RoomRate"].DefaultCellStyle.Format = "N2";
+                if (grid.Columns.Contains("ReservationFee")) grid.Columns["ReservationFee"].DefaultCellStyle.Format = "N2";
+            };
             add.Click += (s, e) =>
             {
                 RoomEditorData data = ShowRoomEditor(null);
@@ -508,7 +466,11 @@ namespace UI
             form.Controls.Add(grid); form.Controls.Add(actions);
 
             Action load = () => {grid.DataSource = adminService.GetUsers();
-                if(grid.Columns.Contains("UserId"))grid.Columns["UserId"].Visible=false;};
+                if(grid.Columns.Contains("UserId"))grid.Columns["UserId"].Visible=false;
+                SetGridHeader(grid, "Username", "Username");
+                SetGridHeader(grid, "Role", "Role");
+                SetGridHeader(grid, "IsActive", "Active");
+            };
             add.Click += (s, e) =>
             {
                 UserEditorData data = ShowUserEditor(null);
@@ -686,6 +648,22 @@ namespace UI
                 if(grid.Columns.Contains("ReservationId"))
                     grid.Columns["ReservationId"].HeaderText="Booking #";
             }
+            SetGridHeader(grid, "ReservationId", "Booking #");
+            SetGridHeader(grid, "GuestName", "Guest Name");
+            SetGridHeader(grid, "RoomNumber", "Room(s)");
+            SetGridHeader(grid, "RoomCount", "Room Qty");
+            SetGridHeader(grid, "NumberOfGuests", "Guests");
+            SetGridHeader(grid, "CheckInDisplay", "Check-in");
+            SetGridHeader(grid, "CheckOutDisplay", "Check-out");
+            SetGridHeader(grid, "ReservationStatus", "Status");
+            SetGridHeader(grid, "ReservationFeeAmount", "Reservation Fee (PHP)");
+            SetGridHeader(grid, "ReservationFeeStatus", "Fee Status");
+            SetGridHeader(grid, "PaymentId", "Payment #");
+            SetGridHeader(grid, "PaymentAmount", "Amount (PHP)");
+            SetGridHeader(grid, "PaymentMethod", "Payment Method");
+            SetGridHeader(grid, "PaymentReference", "Reference");
+            SetGridHeader(grid, "PaymentStatus", "Payment Status");
+            SetGridHeader(grid, "PaymentDate", "Payment Date");
             FlowLayoutPanel actions = CreateActionBar();
             Button close = CreateActionButton("Close");
             actions.Controls.Add(close); close.Click += (s, e) => form.Close();
@@ -704,6 +682,12 @@ namespace UI
             };
         }
 
+        private static void SetGridHeader(DataGridView grid, string column, string caption)
+        {
+            if (grid.Columns.Contains(column))
+                grid.Columns[column].HeaderText = caption;
+        }
+
         private static DataGridView CreateGrid()
         {
             return new DataGridView
@@ -714,6 +698,8 @@ namespace UI
                 AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None,
                 RowHeadersVisible = false,
                 RowTemplate = { Height = 30 },
+                ColumnHeadersVisible = true,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
                 ColumnHeadersHeight = 38,
                 BackgroundColor = Color.White,
                 EnableHeadersVisualStyles = false,

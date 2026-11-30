@@ -19,8 +19,8 @@ namespace UI
         private DateTimePicker dtpIn;
         private Label lblCheckOutDate;
         private DateTimePicker dtpOut;
-        private DateTimePicker dtpInTime;
-        private DateTimePicker dtpOutTime;
+        private TextBox txtInTime;
+        private TextBox txtOutTime;
         private Label lblInTime;
         private Label lblOutTime;
         private Label lblRoomType;
@@ -32,8 +32,10 @@ namespace UI
         private Label lblChildren;
         private NumericUpDown numChildren;
         private Button btnCheck;
+        private Button btnRecommended;
         private DataGridView dgvRooms;
         private DataGridViewTextBoxColumn columnRoomNumber;
+        private DataGridViewTextBoxColumn columnRoomType;
         private DataGridViewTextBoxColumn columnCapacity;
         private DataGridViewTextBoxColumn columnBedCount;
         private DataGridViewTextBoxColumn columnRate;
@@ -80,8 +82,8 @@ namespace UI
             this.dtpIn = new DateTimePicker();
             this.lblCheckOutDate = new Label();
             this.dtpOut = new DateTimePicker();
-            this.dtpInTime = new DateTimePicker();
-            this.dtpOutTime = new DateTimePicker();
+            this.txtInTime = new TextBox();
+            this.txtOutTime = new TextBox();
             this.lblInTime = new Label();
             this.lblOutTime = new Label();
             this.lblRoomType = new Label();
@@ -93,8 +95,10 @@ namespace UI
             this.lblChildren = new Label();
             this.numChildren = new NumericUpDown();
             this.btnCheck = new Button();
+            this.btnRecommended = new Button();
             this.dgvRooms = new DataGridView();
             this.columnRoomNumber = new DataGridViewTextBoxColumn();
+            this.columnRoomType = new DataGridViewTextBoxColumn();
             this.columnCapacity = new DataGridViewTextBoxColumn();
             this.columnBedCount = new DataGridViewTextBoxColumn();
             this.columnRate = new DataGridViewTextBoxColumn();
@@ -220,7 +224,7 @@ namespace UI
             this.dtpOut.Size = new Size(212, 26);
             this.dtpOut.Format = DateTimePickerFormat.Short;
 
-            // Editable time selectors (matching the Designer and runtime).
+            // Fixed hotel times (matching the Designer and runtime).
             this.lblInTime.Name = "lblInTime";
             this.lblInTime.Text = "Check-in time";
             this.lblInTime.Location = new Point(18, 88);
@@ -231,18 +235,22 @@ namespace UI
             this.lblOutTime.Location = new Point(247, 88);
             this.lblOutTime.Size = new Size(192, 23);
             this.lblOutTime.Font = new Font("Arial", 9.5F, FontStyle.Bold);
-            this.dtpInTime.Name = "dtpInTime";
-            this.dtpInTime.Location = new Point(17, 114);
-            this.dtpInTime.Size = new Size(212, 27);
-            this.dtpInTime.Format = DateTimePickerFormat.Custom;
-            this.dtpInTime.CustomFormat = "hh:mm tt";
-            this.dtpInTime.ShowUpDown = true;
-            this.dtpOutTime.Name = "dtpOutTime";
-            this.dtpOutTime.Location = new Point(247, 114);
-            this.dtpOutTime.Size = new Size(212, 27);
-            this.dtpOutTime.Format = DateTimePickerFormat.Custom;
-            this.dtpOutTime.CustomFormat = "hh:mm tt";
-            this.dtpOutTime.ShowUpDown = true;
+            this.txtInTime.Name = "txtInTime";
+            this.txtInTime.Location = new Point(17, 114);
+            this.txtInTime.Size = new Size(212, 27);
+            this.txtInTime.Text = "02:00 PM";
+            this.txtInTime.ReadOnly = true;
+            this.txtInTime.TabStop = false;
+            this.txtInTime.BackColor = SystemColors.Window;
+            this.txtInTime.ForeColor = SystemColors.WindowText;
+            this.txtOutTime.Name = "txtOutTime";
+            this.txtOutTime.Location = new Point(247, 114);
+            this.txtOutTime.Size = new Size(212, 27);
+            this.txtOutTime.Text = "12:00 PM";
+            this.txtOutTime.ReadOnly = true;
+            this.txtOutTime.TabStop = false;
+            this.txtOutTime.BackColor = SystemColors.Window;
+            this.txtOutTime.ForeColor = SystemColors.WindowText;
 
             // lblRoomType
             this.lblRoomType.Name = "lblRoomType";
@@ -257,6 +265,8 @@ namespace UI
             this.cmbRoomType.Location = new Point(17, 188);
             this.cmbRoomType.Size = new Size(215, 27);
             this.cmbRoomType.DropDownStyle = ComboBoxStyle.DropDownList;
+            this.cmbRoomType.Items.AddRange(new object[] { "All room types" });
+            this.cmbRoomType.SelectedIndex = 0;
 
             // lblRoomCount
             this.lblRoomCount.Name = "lblRoomCount";
@@ -315,6 +325,16 @@ namespace UI
             this.btnCheck.Font = new Font("Arial", 10F, FontStyle.Bold);
             this.btnCheck.UseVisualStyleBackColor = false;
 
+            // btnRecommended
+            this.btnRecommended.Name = "btnRecommended";
+            this.btnRecommended.Text = "Select recommended rooms";
+            this.btnRecommended.Location = new Point(237, 221);
+            this.btnRecommended.Size = new Size(260, 30);
+            this.btnRecommended.Font = new Font("Arial", 10F, FontStyle.Bold);
+            this.btnRecommended.BackColor = Color.Gainsboro;
+            this.btnRecommended.UseVisualStyleBackColor = false;
+            this.btnRecommended.Enabled = false;
+
             // dgvRooms
             this.dgvRooms.Name = "dgvRooms";
             this.dgvRooms.Dock = DockStyle.Fill;
@@ -330,6 +350,10 @@ namespace UI
             // columnRoomNumber
             this.columnRoomNumber.HeaderText = "Room";
             this.columnRoomNumber.Name = "RoomNumber";
+
+            // columnRoomType
+            this.columnRoomType.HeaderText = "Room type";
+            this.columnRoomType.Name = "RoomType";
 
             // columnCapacity
             this.columnCapacity.HeaderText = "Capacity";
@@ -350,8 +374,8 @@ namespace UI
             // lblSelection
             this.lblSelection.Name = "lblSelection";
             this.lblSelection.Dock = DockStyle.Bottom;
-            this.lblSelection.Size = new Size(650, 77);
-            this.lblSelection.Text = "Hold Ctrl to select multiple room numbers.";
+            this.lblSelection.Size = new Size(650, 120);
+            this.lblSelection.Text = "Room options update automatically. Hold Ctrl to select multiple rooms.";
             this.lblSelection.Font = new Font("Arial", 10F, FontStyle.Bold);
             this.lblSelection.Padding = new Padding(15,10,15,0);
             this.lblSelection.BackColor = Color.FromArgb(237,234,251);
@@ -522,8 +546,8 @@ namespace UI
             this.inputArea.Controls.Add(this.dtpOut);
             this.inputArea.Controls.Add(this.lblInTime);
             this.inputArea.Controls.Add(this.lblOutTime);
-            this.inputArea.Controls.Add(this.dtpInTime);
-            this.inputArea.Controls.Add(this.dtpOutTime);
+            this.inputArea.Controls.Add(this.txtInTime);
+            this.inputArea.Controls.Add(this.txtOutTime);
             this.inputArea.Controls.Add(this.lblRoomType);
             this.inputArea.Controls.Add(this.cmbRoomType);
             this.inputArea.Controls.Add(this.lblRoomCount);
@@ -533,6 +557,7 @@ namespace UI
             this.inputArea.Controls.Add(this.lblChildren);
             this.inputArea.Controls.Add(this.numChildren);
             this.inputArea.Controls.Add(this.btnCheck);
+            this.inputArea.Controls.Add(this.btnRecommended);
             this.split.Panel2.Controls.Add(this.details);
             this.details.Controls.Add(this.fields);
             this.fields.Controls.Add(this.lblTxtName);
@@ -558,7 +583,7 @@ namespace UI
             this.Controls.Add(this.header);
             this.split.Panel1.Padding = new Padding(17);
             this.split.Panel2.Padding = new Padding(17);
-            this.dgvRooms.Columns.AddRange(new DataGridViewColumn[] { this.columnRoomNumber, this.columnCapacity, this.columnBedCount, this.columnRate, this.columnDescription });
+            this.dgvRooms.Columns.AddRange(new DataGridViewColumn[] { this.columnRoomNumber, this.columnRoomType, this.columnCapacity, this.columnBedCount, this.columnRate, this.columnDescription });
             this.BackColor = Color.FromArgb(241, 241, 246);
             this.ClientSize = new Size(1320, 850);
             this.MinimumSize = new Size(1080, 760);

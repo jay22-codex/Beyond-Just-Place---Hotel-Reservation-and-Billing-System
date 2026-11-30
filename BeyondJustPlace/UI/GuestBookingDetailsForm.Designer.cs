@@ -144,7 +144,7 @@ namespace UI
 
             // lblFooterNote
             this.lblFooterNote.Name = "lblFooterNote";
-            this.lblFooterNote.Text = "No payment is collected here. Your request will be Pending until confirmed by the hotel.";
+            this.lblFooterNote.Text = "GCash reservation fee required. Your booking stays Pending until the hotel confirms it.";
             this.lblFooterNote.Location = new Point(35, 22);
             this.lblFooterNote.Size = new Size(880, 44);
             this.lblFooterNote.Font = new Font("Segoe UI", 10F);
@@ -428,7 +428,7 @@ namespace UI
             this.txtRequest.BorderStyle = BorderStyle.FixedSingle;
             this.txtRequest.MaxLength = 1000;
 
-            // Deposit selection. Guests may pay at the hotel or submit an unverified GCash reference.
+            // Guest reservations require a GCash reference, subject to staff verification.
             this.lblPaymentMethod.Name="lblPaymentMethod";
             this.lblPaymentMethod.Text="Reservation fee payment";
             this.lblPaymentMethod.Font=new Font("Segoe UI",10F,FontStyle.Bold);
@@ -439,8 +439,9 @@ namespace UI
             this.cmbPaymentMethod.Size=new Size(560,33);
             this.cmbPaymentMethod.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
             this.cmbPaymentMethod.DropDownStyle=ComboBoxStyle.DropDownList;
-            this.cmbPaymentMethod.Items.AddRange(new object[]{"Pay at hotel", "GCash - submit reference for verification"});
+            this.cmbPaymentMethod.Items.AddRange(new object[]{"GCash - submit reference for verification"});
             this.cmbPaymentMethod.SelectedIndex=0;
+            this.cmbPaymentMethod.Enabled=false;
 
             // chkConsent
             this.chkConsent.Name = "chkConsent";

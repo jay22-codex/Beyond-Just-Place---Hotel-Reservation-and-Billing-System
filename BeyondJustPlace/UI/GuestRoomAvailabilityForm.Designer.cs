@@ -21,8 +21,8 @@ namespace UI
         private Label lblRoomsWanted;
         private DateTimePicker dtpArrival;
         private DateTimePicker dtpDeparture;
-        private DateTimePicker dtpArrivalTime;
-        private DateTimePicker dtpDepartureTime;
+        private TextBox txtArrivalTime;
+        private TextBox txtDepartureTime;
         private Label lblArrivalTime;
         private Label lblDepartureTime;
         private NumericUpDown numAdults;
@@ -69,8 +69,8 @@ namespace UI
             this.lblRoomsWanted = new Label();
             this.dtpArrival = new DateTimePicker();
             this.dtpDeparture = new DateTimePicker();
-            this.dtpArrivalTime = new DateTimePicker();
-            this.dtpDepartureTime = new DateTimePicker();
+            this.txtArrivalTime = new TextBox();
+            this.txtDepartureTime = new TextBox();
             this.lblArrivalTime = new Label();
             this.lblDepartureTime = new Label();
             this.numAdults = new NumericUpDown();
@@ -239,7 +239,7 @@ namespace UI
             this.dtpDeparture.Size = new Size(203, 37);
             this.dtpDeparture.Font = new Font("Segoe UI", 11F);
 
-            // Explicit check-in/check-out times; these are real Designer controls.
+            // Fixed hotel check-in/check-out times; visible in Designer and at runtime.
             this.lblArrivalTime.Name = "lblArrivalTime";
             this.lblArrivalTime.Text = "Check-in time";
             this.lblArrivalTime.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
@@ -252,20 +252,24 @@ namespace UI
             this.lblDepartureTime.ForeColor = Color.FromArgb(39, 37, 55);
             this.lblDepartureTime.Location = new Point(258, 125);
             this.lblDepartureTime.Size = new Size(203, 24);
-            this.dtpArrivalTime.Name = "dtpArrivalTime";
-            this.dtpArrivalTime.Format = DateTimePickerFormat.Custom;
-            this.dtpArrivalTime.CustomFormat = "hh:mm tt";
-            this.dtpArrivalTime.ShowUpDown = true;
-            this.dtpArrivalTime.Font = new Font("Segoe UI", 11F);
-            this.dtpArrivalTime.Location = new Point(34, 148);
-            this.dtpArrivalTime.Size = new Size(203, 35);
-            this.dtpDepartureTime.Name = "dtpDepartureTime";
-            this.dtpDepartureTime.Format = DateTimePickerFormat.Custom;
-            this.dtpDepartureTime.CustomFormat = "hh:mm tt";
-            this.dtpDepartureTime.ShowUpDown = true;
-            this.dtpDepartureTime.Font = new Font("Segoe UI", 11F);
-            this.dtpDepartureTime.Location = new Point(258, 148);
-            this.dtpDepartureTime.Size = new Size(203, 35);
+            this.txtArrivalTime.Name = "txtArrivalTime";
+            this.txtArrivalTime.Text = "02:00 PM";
+            this.txtArrivalTime.ReadOnly = true;
+            this.txtArrivalTime.TabStop = false;
+            this.txtArrivalTime.BackColor = SystemColors.Window;
+            this.txtArrivalTime.ForeColor = SystemColors.WindowText;
+            this.txtArrivalTime.Font = new Font("Segoe UI", 11F);
+            this.txtArrivalTime.Location = new Point(34, 148);
+            this.txtArrivalTime.Size = new Size(203, 35);
+            this.txtDepartureTime.Name = "txtDepartureTime";
+            this.txtDepartureTime.Text = "12:00 PM";
+            this.txtDepartureTime.ReadOnly = true;
+            this.txtDepartureTime.TabStop = false;
+            this.txtDepartureTime.BackColor = SystemColors.Window;
+            this.txtDepartureTime.ForeColor = SystemColors.WindowText;
+            this.txtDepartureTime.Font = new Font("Segoe UI", 11F);
+            this.txtDepartureTime.Location = new Point(258, 148);
+            this.txtDepartureTime.Size = new Size(203, 35);
 
             // numAdults
             this.numAdults.Name = "numAdults";
@@ -487,8 +491,8 @@ namespace UI
             this.searchPanel.Controls.Add(this.dtpDeparture);
             this.searchPanel.Controls.Add(this.lblArrivalTime);
             this.searchPanel.Controls.Add(this.lblDepartureTime);
-            this.searchPanel.Controls.Add(this.dtpArrivalTime);
-            this.searchPanel.Controls.Add(this.dtpDepartureTime);
+            this.searchPanel.Controls.Add(this.txtArrivalTime);
+            this.searchPanel.Controls.Add(this.txtDepartureTime);
             this.searchPanel.Controls.Add(this.numAdults);
             this.searchPanel.Controls.Add(this.numChildren);
             this.searchPanel.Controls.Add(this.numRooms);

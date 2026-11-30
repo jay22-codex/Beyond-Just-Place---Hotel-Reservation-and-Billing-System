@@ -47,20 +47,13 @@ namespace UI
             // At design time, show the real layout without querying LocalDB or clearing preview panels.
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            dtpArrival.Value = DateTime.Today;
-            dtpDeparture.Value = DateTime.Today.AddDays(1);
-            dtpArrivalTime.Value = DateTime.Today.AddHours(14);
-            dtpDepartureTime.Value = DateTime.Today.AddHours(12);
-            // For arrivals after 2 PM, start one hour ahead. If it crosses midnight,
-            // advance the date too so the suggested arrival is never in the past.
-            if (DateTime.Now >= DateTime.Today.AddHours(14))
-            {
-                DateTime nextArrival = DateTime.Now.AddHours(1);
-                dtpArrival.Value = nextArrival.Date;
-                dtpArrivalTime.Value = nextArrival;
-                if (dtpDeparture.Value.Date <= nextArrival.Date)
-                    dtpDeparture.Value = nextArrival.Date.AddDays(1);
-            }
+            // Guest reservations use the hotel's fixed arrival/departure times.
+            // After today's check-in time, default to the next available arrival date.
+            DateTime now = DateTime.Now;
+            DateTime firstArrival = now.Date.AddHours(14) < now
+                ? now.Date.AddDays(1) : now.Date;
+            dtpArrival.Value = firstArrival;
+            dtpDeparture.Value = firstArrival.AddDays(1);
             // The guest catalogue is the application's main form.
             // Staff access must never close it or the WinForms message loop ends.
             btnClose.Click += StaffLogin_Click;
@@ -90,8 +83,6 @@ namespace UI
             btnContinue.Click += Continue_Click;
             dtpArrival.ValueChanged += InputsChanged;
             dtpDeparture.ValueChanged += InputsChanged;
-            dtpArrivalTime.ValueChanged += InputsChanged;
-            dtpDepartureTime.ValueChanged += InputsChanged;
             numAdults.ValueChanged += InputsChanged;
             numChildren.ValueChanged += InputsChanged;
             numRooms.ValueChanged += InputsChanged;
@@ -122,8 +113,8 @@ namespace UI
             ResizeCards();
         }
 
-        private DateTime ArrivalAt { get { return dtpArrival.Value.Date.Add(dtpArrivalTime.Value.TimeOfDay); } }
-        private DateTime DepartureAt { get { return dtpDeparture.Value.Date.Add(dtpDepartureTime.Value.TimeOfDay); } }
+        private DateTime ArrivalAt { get { return dtpArrival.Value.Date.AddHours(14); } }
+        private DateTime DepartureAt { get { return dtpDeparture.Value.Date.AddHours(12); } }
 
         private void InputsChanged(object sender, EventArgs e)
         {
@@ -154,8 +145,10 @@ namespace UI
                 availableList.Controls.Clear();
                 cards.Clear();
                 cardLayouts.Clear();
-                lblResults.Text = "Choose valid dates and times for your stay.";
-                ShowEmpty("Check-in cannot be in the past; check-out must be later, even for same-day stays.");
+                lblResults.Text = "Choose valid check-in and check-out dates.";
+                ShowEmpty(DepartureAt <= ArrivalAt
+                    ? "Check-out must be on a later date. Check-in is 02:00 PM and check-out is 12:00 PM (noon)."
+                    : "Today's 02:00 PM check-in has already passed. Choose a future check-in date, or contact the Front Desk for a walk-in.");
                 UpdateSelected();
                 return;
             }
@@ -454,8 +447,8 @@ namespace UI
                     btnSearch.SetBounds(26, 143, Math.Min(280, searchPanel.ClientSize.Width - 52), 43);
                     lblArrivalTime.SetBounds(344, 128, 190, 22);
                     lblDepartureTime.SetBounds(566, 128, 190, 22);
-                    dtpArrivalTime.SetBounds(344, 152, 190, 34);
-                    dtpDepartureTime.SetBounds(566, 152, 190, 34);
+                    txtArrivalTime.SetBounds(344, 152, 190, 34);
+                    txtDepartureTime.SetBounds(566, 152, 190, 34);
                 }
                 else
                 {
@@ -473,8 +466,8 @@ namespace UI
                     btnSearch.SetBounds(942, 80, 236, 43);
                     lblArrivalTime.SetBounds(34, 125, 203, 22);
                     lblDepartureTime.SetBounds(258, 125, 203, 22);
-                    dtpArrivalTime.SetBounds(34, 148, 203, 34);
-                    dtpDepartureTime.SetBounds(258, 148, 203, 34);
+                    txtArrivalTime.SetBounds(34, 148, 203, 34);
+                    txtDepartureTime.SetBounds(258, 148, 203, 34);
                 }
             }
             finally { searchPanel.ResumeLayout(); }
@@ -789,6 +782,11 @@ namespace UI
         private void Continue_Click(object sender, EventArgs e)
         {
             if (!btnContinue.Enabled) return;
+            if (ArrivalAt < DateTime.Now || DepartureAt <= ArrivalAt)
+            {
+                CheckAvailability(true);
+                return;
+            }
             if (!EnsureGuestAccount()) return;
             GuestBookingSelection selection = new GuestBookingSelection
             {

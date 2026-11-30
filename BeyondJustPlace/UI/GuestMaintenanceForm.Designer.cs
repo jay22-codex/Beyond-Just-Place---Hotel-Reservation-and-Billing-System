@@ -33,7 +33,6 @@ namespace UI
         private Button btnNew;
         private Button btnSave;
         private Button btnToggle;
-        private Button btnDemo;
         private Button btnClose;
 
         protected override void Dispose(bool disposing)
@@ -70,7 +69,6 @@ namespace UI
             this.btnNew = new Button();
             this.btnSave = new Button();
             this.btnToggle = new Button();
-            this.btnDemo = new Button();
             this.btnClose = new Button();
             ((System.ComponentModel.ISupportInitialize)(this.split)).BeginInit();
             this.split.Panel1.SuspendLayout();
@@ -264,15 +262,6 @@ namespace UI
             this.btnToggle.UseVisualStyleBackColor = false;
             this.btnToggle.Margin = new Padding(5);
 
-            // btnDemo
-            this.btnDemo.Name = "btnDemo";
-            this.btnDemo.Text = "Create 50 DEMO Guests";
-            this.btnDemo.Size = new Size(190, 38);
-            this.btnDemo.Font = new Font("Arial",10F,FontStyle.Bold);
-            this.btnDemo.BackColor = Color.FromArgb(224,224,224);
-            this.btnDemo.UseVisualStyleBackColor = false;
-            this.btnDemo.Margin = new Padding(5);
-
             // btnClose
             this.btnClose.Name = "btnClose";
             this.btnClose.Text = "Close";
@@ -291,7 +280,6 @@ namespace UI
             this.actions.Controls.Add(this.btnNew);
             this.actions.Controls.Add(this.btnSave);
             this.actions.Controls.Add(this.btnToggle);
-            this.actions.Controls.Add(this.btnDemo);
             this.actions.Controls.Add(this.btnClose);
             this.Controls.Add(this.split);
             this.Controls.Add(this.actions);
@@ -320,7 +308,7 @@ namespace UI
             this.editor.Controls.Add(this.lblIdVerified, 0, 6);
             this.editor.Controls.Add(this.idVerified, 1, 6);
             this.idType.Items.AddRange(new object[] { "National ID", "Passport", "Driver's License", "Student ID", "Other" });
-            this.Text = "Beyond Just Place - Guest Maintenance / 50 Records";
+            this.Text = "Beyond Just Place - Guest Maintenance";
             this.ClientSize = new Size(1330,750);
             this.StartPosition = FormStartPosition.CenterParent;
             this.BackColor = Color.FromArgb(241,239,249);

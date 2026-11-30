@@ -165,12 +165,28 @@ namespace UI
                     "Reservation", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            bool wantsGcCash = cmbPaymentMethod.SelectedIndex == 1 && selection.DepositEstimate > 0m;
-            // Reserve first. The room inventory is rechecked in the SQL transaction.
-            // Do not ask a customer to transfer money before we have a booking reference.
+            if (selection.CheckIn < DateTime.Now || selection.CheckOut <= selection.CheckIn)
+            {
+                MessageBox.Show("The selected check-in time has already passed or the dates are invalid. " +
+                    "Return to Browse Rooms and select new dates before making a payment.",
+                    "Reservation dates", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             try
             {
                 btnSubmit.Enabled = false;
+                string paymentReference;
+                using (GuestDepositDialog payment = new GuestDepositDialog(ReservationDetailsService.FixedReservationFee))
+                {
+                    if (payment.ShowDialog(this) != DialogResult.OK ||
+                        !payment.ReferenceSubmitted ||
+                        string.IsNullOrWhiteSpace(payment.ReferenceNumber))
+                        return;
+
+                    paymentReference = payment.ReferenceNumber;
+                }
+                string paymentNote = "GCash reference submitted. AWAITING STAFF VERIFICATION. Not yet marked Paid.";
+
                 Cursor = Cursors.WaitCursor;
                 int number = reservations.CreateReservationWithGuest(new Guest
                 {
@@ -182,31 +198,9 @@ namespace UI
                     IdNumber = idNumber
                 }, selection.Rooms, selection.CheckIn, selection.CheckOut,
                     selection.Guests, selection.Adults, selection.Children,
-                    selection.Rooms.Count, txtRequest.Text.Trim(), null,
-                    GuestCustomerSession.Current.CustomerAccountId);
-                string paymentNote = "Pay the reservation fee at the hotel. No payment was collected in this app.";
-                if (wantsGcCash)
-                {
-                    try
-                    {
-                        using (GuestDepositDialog payment = new GuestDepositDialog(selection.DepositEstimate))
-                        {
-                            if (payment.ShowDialog(this) == DialogResult.OK)
-                            {
-                                reservations.SubmitGuestDepositReference(
-                                    GuestCustomerSession.Current.CustomerAccountId, number, payment.ReferenceNumber);
-                                paymentNote = "GCash reference submitted. AWAITING STAFF VERIFICATION. Not yet marked Paid.";
-                            }
-                            else
-                                paymentNote = "GCash step not completed. Reservation remains Pending; contact the hotel to arrange payment.";
-                        }
-                    }
-                    catch(Exception paymentError)
-                    {
-                        paymentNote = "Booking saved, but the GCash reference was not saved: " +
-                            paymentError.Message + ". Contact the hotel with your payment receipt.";
-                    }
-                }
+                    selection.Rooms.Count, txtRequest.Text.Trim(),
+                    "GCash",
+                    GuestCustomerSession.Current.CustomerAccountId, paymentReference);
                 MessageBox.Show(
                     "Reservation request submitted successfully!\n\n" +
                     "Reference: BJP-R" + number.ToString("D6") + "\n" +
@@ -224,7 +218,8 @@ namespace UI
             catch (Exception ex)
             {
                 MessageBox.Show("Reservation was not completed:\n" + ex.Message +
-                    "\n\nRoom inventory may have changed; go back and check availability again.",
+                    "\n\nRoom inventory may have changed; go back and check availability again." +
+                    "\nIf you already transferred money, keep your GCash receipt and contact the hotel before paying again.",
                     "Reservation error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
